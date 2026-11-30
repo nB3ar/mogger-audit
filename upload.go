@@ -463,7 +463,12 @@ func (a *App) sendOutbox(c *Config, st *State, ignoreBackoff bool) (bool, error)
 				a.authRefused = true
 				a.setBackoff(st, "ClavAI refused this PC's key (401)", 3600)
 			case 403:
-				a.setBackoff(st, "ClavAI refused this guild (403): "+errText, 3600)
+				if strings.Contains(errText, "belongs to another officer token") {
+					// ClavAI ties each MMS installation to the first key that uploaded from it.
+					a.setBackoff(st, "this WoW is still tied to an older key. An administrator can free it by revoking that key with /companion-revoke (ClavAI says: "+errText+")", 3600)
+				} else {
+					a.setBackoff(st, "ClavAI refused this guild (403): "+errText, 3600)
+				}
 			case 503:
 				a.setBackoff(st, "audit uploads are switched off in ClavAI (503)", 600)
 			default:

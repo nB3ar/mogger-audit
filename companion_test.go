@@ -579,3 +579,27 @@ func TestViewWordsForEachStage(t *testing.T) {
 		t.Fatalf("no folders: %+v", v)
 	}
 }
+
+func TestResolveFolderFromAnyPick(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "World of Warcraft")
+	forever := filepath.Join(root, "_forever_")
+	if err := os.MkdirAll(bankAddonDir(forever), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "_retail_", "Interface", "AddOns", "Other"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, pick := range []string{
+		root, forever, forever + string(filepath.Separator), `"` + forever + `"`,
+		filepath.Join(forever, "Interface"), filepath.Join(forever, "Interface", "AddOns"),
+		filepath.Join(forever, "Interface", "AddOns", "MoggerBankOS"), filepath.Join(forever, "WTF"),
+	} {
+		got := ResolveFolder(pick)
+		if len(got) != 1 || got[0] != forever {
+			t.Errorf("%s -> %v, want [%s]", pick, got, forever)
+		}
+	}
+	if got := ResolveFolder(filepath.Join(root, "_retail_")); len(got) != 0 {
+		t.Errorf("a game folder without a Mogger addon was accepted: %v", got)
+	}
+}

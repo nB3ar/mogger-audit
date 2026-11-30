@@ -118,7 +118,7 @@ func (f *setupForm) addFolder() {
 	if p == "" {
 		return
 	}
-	found := addonFoldersUnder(p)
+	found := ResolveFolder(p)
 	if len(found) == 0 {
 		messageBox(f.hwnd, "Neither Mogger Management System nor Mogger Bank OS is installed in:\n"+p, AppName, MB_ICONWARNING)
 		return
@@ -157,20 +157,16 @@ func (f *setupForm) submit() {
 		pSetFocus.Call(f.url)
 		return
 	}
+	// No key is fine: without one, this PC asks ClavAI to join and an administrator approves it.
 	token := strings.TrimSpace(windowText(f.token))
-	if token == "" && !f.hasSavedToken {
-		messageBox(f.hwnd, "Enter the API token from your ClavAI admin.", AppName, MB_ICONWARNING)
-		pSetFocus.Call(f.token)
-		return
-	}
 	folders := splitLines(windowText(f.folders))
 	if len(folders) == 0 {
-		messageBox(f.hwnd, "Add your WoW folder: the one that holds Interface and WTF, with Mogger Management System installed.", AppName, MB_ICONWARNING)
+		messageBox(f.hwnd, "Add your WoW folder: the one with Mogger Management System or Mogger Bank OS installed. Any level works, even Interface\\AddOns.", AppName, MB_ICONWARNING)
 		return
 	}
 	var resolved []string
 	for _, p := range folders {
-		found := addonFoldersUnder(p)
+		found := ResolveFolder(p)
 		if len(found) == 0 {
 			messageBox(f.hwnd, "Neither Mogger Management System nor Mogger Bank OS is installed in:\n"+p, AppName, MB_ICONWARNING)
 			pSetFocus.Call(f.folders)

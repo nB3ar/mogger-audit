@@ -38,7 +38,7 @@ const (
 // Set at build time by the release workflow (-ldflags -X). A local build keeps the
 // version below and has no update source, so it never updates itself.
 var (
-	Version         = "2.2.0"
+	Version         = "2.2.2"
 	UpdateRepo      = "" // "owner/repo" on GitHub
 	UpdatePublicKey = "" // the release signing key's public half
 )
@@ -81,7 +81,7 @@ func NewApp(dataDir string) *App {
 			}
 			return "", errors.New("token protection needs Windows; set MOGGER_AUDIT_TOKEN instead")
 		},
-		http: &http.Client{Timeout: 30 * time.Second},
+		http: &http.Client{Timeout: 60 * time.Second},
 	}
 }
 

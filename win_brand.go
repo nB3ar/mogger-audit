@@ -314,18 +314,19 @@ func darkTitleBar(hwnd uintptr) {
 // ---------------------------------------------------------------------------
 
 const (
-	idStatusUpload  = 201
-	idStatusDetails = 202
-	idStatusClose   = 203
-	idStatusAsk     = 204
-	statusClass     = "MoggerAuditStatus"
-	statusW         = 580
-	statusH         = 470
+	idStatusUpload   = 201
+	idStatusDetails  = 202
+	idStatusClose    = 203
+	idStatusAsk      = 204
+	idStatusSettings = 205
+	statusClass      = "MoggerAuditStatus"
+	statusW          = 580
+	statusH          = 470
 )
 
 type statusWindow struct {
-	hwnd                        uintptr
-	upload, details, close, ask uintptr
+	hwnd                                  uintptr
+	upload, details, close, ask, settings uintptr
 }
 
 var (
@@ -352,12 +353,14 @@ func (t *trayApp) openStatus() {
 	w.upload = ownerButton(w.hwnd, "Upload now", idStatusUpload)
 	w.details = ownerButton(w.hwnd, "Details", idStatusDetails)
 	w.close = ownerButton(w.hwnd, "Close", idStatusClose)
-	w.ask = ownerButton(w.hwnd, "Ask to join again", idStatusAsk)
+	w.ask = ownerButton(w.hwnd, "Ask again", idStatusAsk)
+	w.settings = ownerButton(w.hwnd, "Settings", idStatusSettings)
 	bw, bh, by := scale(112), scale(34), scale(statusH-58)
 	place(w.close, scale(statusW-24)-bw, by, bw, bh)
 	place(w.details, scale(statusW-24)-2*bw-scale(10), by, bw, bh)
 	place(w.upload, scale(statusW-24)-3*bw-scale(20), by, bw, bh)
-	place(w.ask, scale(24), by, scale(150), bh)
+	place(w.ask, scale(statusW-24)-3*bw-scale(20), by, bw, bh) // shares Upload now's place
+	place(w.settings, scale(24), by, bw, bh)
 	t.refreshStatus()
 	pShowWindow.Call(w.hwnd, SW_SHOW)
 	pSetForegroundWindow.Call(w.hwnd)
@@ -370,11 +373,12 @@ func (t *trayApp) refreshStatus() {
 		return
 	}
 	v := t.view()
-	show := uintptr(SW_HIDE)
+	askShow, uploadShow := uintptr(SW_HIDE), uintptr(SW_SHOW)
 	if v.CanAskAgain {
-		show = SW_SHOW
+		askShow, uploadShow = SW_SHOW, SW_HIDE
 	}
-	pShowWindow.Call(statusWin.ask, show)
+	pShowWindow.Call(statusWin.ask, askShow)
+	pShowWindow.Call(statusWin.upload, uploadShow)
 	enable := uintptr(1)
 	if v.Headline == "Not set up" || v.Headline == "Waiting for approval" || v.Headline == "Access removed" || v.Headline == "Request declined" {
 		enable = 0
@@ -463,6 +467,8 @@ func statusWndProc(hwnd, msg, wparam, lparam uintptr) uintptr {
 			messageBox(hwnd, tray.app.StatusText(c, st), AppName+" details", MB_ICONINFORMATION)
 		case idStatusAsk:
 			tray.command(cmdAskAgain)
+		case idStatusSettings:
+			tray.command(cmdSettings)
 		case idStatusClose:
 			pDestroyWindow.Call(hwnd)
 		}

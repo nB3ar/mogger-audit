@@ -201,6 +201,9 @@ func applySettings(a *App, owner uintptr, old *Config) bool {
 		return false
 	}
 	a.Log("Settings saved: %s, %d WoW folder(s).", c.APIURL, len(c.WowFolders))
+	if old != nil && !strings.EqualFold(strings.TrimRight(old.APIURL, "/"), c.APIURL) {
+		_ = os.Remove(a.enrollPath()) // a join request belongs to one ClavAI; ask the new one afresh
+	}
 
 	msg := "ClavAI answered. The connection works."
 	if err := a.Health(c.APIURL); err != nil {
@@ -534,6 +537,10 @@ func (t *trayApp) uninstall() {
 		return
 	}
 	_ = setAutostart(false, "")
+	// Stop all background work first, and hold it stopped: a check running while files are
+	// being deleted would set the app up again and send a new join request.
+	t.exiting.Store(true)
+	a.mu.Lock()
 	st, _ := a.LoadState()
 	waiting := 0
 	if st != nil {

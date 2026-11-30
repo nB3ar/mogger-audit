@@ -205,6 +205,30 @@ func stopOldScript() {
 // Finding WoW
 // ---------------------------------------------------------------------------
 
+var (
+	pGetLogicalDrives = kernel32.NewProc("GetLogicalDrives")
+	pGetDriveTypeW    = kernel32.NewProc("GetDriveTypeW")
+	pSetErrorMode     = kernel32.NewProc("SetErrorMode")
+)
+
+// fixedDrives lists local hard drives (C:\, D:\ ...), skipping network, CD and card drives,
+// so the search never wakes an empty drive or asks for a disk.
+func fixedDrives() []string {
+	pSetErrorMode.Call(0x0001 | 0x8000) // SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX
+	mask, _, _ := pGetLogicalDrives.Call()
+	var out []string
+	for i := 0; i < 26; i++ {
+		if mask&(1<<uint(i)) == 0 {
+			continue
+		}
+		root := string(rune('A'+i)) + `:\`
+		if t, _, _ := pGetDriveTypeW.Call(u16p(root)); t == 3 { // DRIVE_FIXED
+			out = append(out, root)
+		}
+	}
+	return out
+}
+
 // findWowFolders looks where the script looked, plus where Battle.net says WoW is.
 func findWowFolders() []string {
 	roots := []string{}
@@ -228,7 +252,13 @@ func findWowFolders() []string {
 		}
 		add(p)
 	}
-	for _, base := range []string{os.Getenv("ProgramFiles(x86)"), os.Getenv("ProgramFiles"), `C:\Games`, `D:\Games`, `D:\`} {
+	// The usual places on every fixed drive, so a WoW on C:, D: or any other drive is found,
+	// including C:\Program Files (x86)\World of Warcraft\_forever_.
+	bases := []string{os.Getenv("ProgramFiles(x86)"), os.Getenv("ProgramFiles")}
+	for _, d := range fixedDrives() {
+		bases = append(bases, d+`Program Files (x86)`, d+`Program Files`, d, d+`Games`, d+`Blizzard`, d+`Battle.net`, d+`Program Files (x86)\Battle.net`)
+	}
+	for _, base := range bases {
 		if base != "" {
 			add(filepath.Join(base, "World of Warcraft"))
 		}
