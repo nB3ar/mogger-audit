@@ -24,9 +24,11 @@ jobs:
         env:
           KEY: ${{ secrets.MOGGER_SIGNING_KEY }}
           PUB: ${{ vars.MOGGER_UPDATE_PUBLIC_KEY }}
+          CLAVAI: ${{ vars.MOGGER_CLAVAI_URL }}
         run: |
           [ -n "$KEY" ] || { echo "::error::Add the MOGGER_SIGNING_KEY secret. See RELEASING.md."; exit 1; }
           [ -n "$PUB" ] || { echo "::error::Add the MOGGER_UPDATE_PUBLIC_KEY variable. See RELEASING.md."; exit 1; }
+          [[ "$CLAVAI" == https://* ]] || { echo "::error::Add the MOGGER_CLAVAI_URL variable: the ClavAI audit address, starting with https://. See RELEASING.md."; exit 1; }
 
       - name: Read the version and notes from the tag
         run: |
@@ -49,10 +51,11 @@ jobs:
       - name: Build
         env:
           PUB: ${{ vars.MOGGER_UPDATE_PUBLIC_KEY }}
+          CLAVAI: ${{ vars.MOGGER_CLAVAI_URL }}
         run: |
           mkdir -p dist
           GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath \
-            -ldflags "-s -w -H=windowsgui -X main.Version=$VERSION -X main.UpdateRepo=$GITHUB_REPOSITORY -X main.UpdatePublicKey=$PUB" \
+            -ldflags "-s -w -H=windowsgui -X main.Version=$VERSION -X main.UpdateRepo=$GITHUB_REPOSITORY -X main.UpdatePublicKey=$PUB -X main.DefaultAPIURL=${CLAVAI%/}" \
             -o dist/MoggerAudit.exe .
 
       - name: Sign
