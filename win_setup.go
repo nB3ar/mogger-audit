@@ -12,6 +12,7 @@ const idAddFolder = 100
 
 type setupForm struct {
 	hwnd, url, token, folders uintptr
+	intro                     uintptr
 	hasSavedToken             bool
 	done, saved               bool
 
@@ -24,17 +25,32 @@ type setupForm struct {
 var (
 	activeForm     *setupForm
 	formClassReady bool
-	formFont       uintptr
 	formProc       = syscall.NewCallback(formWndProc)
+)
+
+const (
+	formW         = 500
+	formH         = 448
+	EM_SETMARGINS = 0x00D3
 )
 
 func scale(v int32) int32 { return v * systemDPI() / 96 }
 
-func uiFont() uintptr {
-	if formFont == 0 {
-		formFont, _, _ = pCreateFontW.Call(uintptr(-int64(scale(9)*96/72)), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, u16p("Segoe UI"))
+func uiFont() uintptr { return fontBody() }
+
+// paintForm draws the crest header and a thin gold edge around each input box.
+func paintForm(hdc uintptr, r RECT) {
+	header(hdc, r.Right, "Settings")
+	f := activeForm
+	if f == nil {
+		return
 	}
-	return formFont
+	for _, h := range []uintptr{f.url, f.token, f.folders} {
+		var er RECT
+		pGetClientRect.Call(h, uintptr(unsafe.Pointer(&er)))
+		pMapWindowPoints.Call(h, f.hwnd, uintptr(unsafe.Pointer(&er)), 2)
+		frame(hdc, RECT{er.Left - 1, er.Top - 1, er.Right + 1, er.Bottom + 1}, colGoldDim)
+	}
 }
 
 func formWndProc(hwnd, msg, wparam, lparam uintptr) uintptr {
@@ -56,6 +72,26 @@ func formWndProc(hwnd, msg, wparam, lparam uintptr) uintptr {
 		case WM_CLOSE:
 			f.close()
 			return 0
+		case WM_PAINT:
+			paintBuffered(hwnd, paintForm)
+			return 0
+		case WM_ERASEBKGND:
+			return 1
+		case WM_DRAWITEM:
+			drawButton(lparam, func(id uint32) bool { return id == IDOK })
+			return 1
+		case WM_CTLCOLORSTATIC:
+			c := colGold
+			if lparam == f.intro {
+				c = colMuted
+			}
+			pSetTextColor.Call(wparam, uintptr(c))
+			pSetBkColor.Call(wparam, uintptr(colBg))
+			return brush(colBg)
+		case WM_CTLCOLOREDIT:
+			pSetTextColor.Call(wparam, uintptr(colText))
+			pSetBkColor.Call(wparam, uintptr(colPanel))
+			return brush(colPanel)
 		}
 	}
 	r, _, _ := pDefWindowProcW.Call(hwnd, msg, wparam, lparam)
@@ -82,9 +118,9 @@ func (f *setupForm) addFolder() {
 	if p == "" {
 		return
 	}
-	found := mmsFoldersUnder(p)
+	found := addonFoldersUnder(p)
 	if len(found) == 0 {
-		messageBox(f.hwnd, "Mogger Management System is not installed in:\n"+p, AppName, MB_ICONWARNING)
+		messageBox(f.hwnd, "Neither Mogger Management System nor Mogger Bank OS is installed in:\n"+p, AppName, MB_ICONWARNING)
 		return
 	}
 	lines := splitLines(windowText(f.folders))
@@ -134,9 +170,9 @@ func (f *setupForm) submit() {
 	}
 	var resolved []string
 	for _, p := range folders {
-		found := mmsFoldersUnder(p)
+		found := addonFoldersUnder(p)
 		if len(found) == 0 {
-			messageBox(f.hwnd, "Mogger Management System is not installed in:\n"+p, AppName, MB_ICONWARNING)
+			messageBox(f.hwnd, "Neither Mogger Management System nor Mogger Bank OS is installed in:\n"+p, AppName, MB_ICONWARNING)
 			pSetFocus.Call(f.folders)
 			return
 		}
@@ -154,39 +190,30 @@ func runSetupForm(old *Config) *setupForm {
 	activeForm = f
 	defer func() { activeForm = nil }()
 
-	cls := u16("MoggerAuditSetup")
 	if !formClassReady {
-		wc := WNDCLASSEXW{WndProc: formProc, Instance: hInstance(), ClassName: cls, Background: COLOR_BTNFACE + 1,
-			Icon: loadIcon(1, systemMetric(SM_CXICON), systemMetric(SM_CYICON)), IconSm: loadIcon(1, systemMetric(SM_CXSMICON), systemMetric(SM_CYSMICON))}
-		wc.Cursor, _, _ = pLoadCursorW.Call(0, IDC_ARROW)
-		wc.Size = uint32(unsafe.Sizeof(wc))
-		pRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc)))
+		registerClass("MoggerAuditSetup", formProc)
 		formClassReady = true
 	}
+	f.hwnd = centeredWindow("MoggerAuditSetup", AppName+" settings", formW, formH)
 
-	const clientW, clientH = 480, 322
-	style := uint32(WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX)
-	r := RECT{0, 0, scale(clientW), scale(clientH)}
-	pAdjustWindowRectEx.Call(uintptr(unsafe.Pointer(&r)), uintptr(style), 0, 0)
-	w, h := r.Right-r.Left, r.Bottom-r.Top
-	x, y := (systemMetric(SM_CXSCREEN)-w)/2, (systemMetric(SM_CYSCREEN)-h)/2
-	f.hwnd, _, _ = pCreateWindowExW.Call(0, uintptr(unsafe.Pointer(cls)), u16p(AppName+" settings"), uintptr(style),
-		uintptr(x), uintptr(y), uintptr(w), uintptr(h), 0, 0, hInstance(), 0)
-
-	f.control("STATIC", "Uploads MMS audit events and the Bank OS ledger to ClavAI.\r\nGet the address and token from your ClavAI admin, privately.", 0, 0, 16, 12, 448, 40, 0)
-	f.control("STATIC", "ClavAI audit address (starts with https://)", 0, 0, 16, 58, 448, 18, 0)
-	f.url = f.control("EDIT", "", WS_TABSTOP|ES_AUTOHSCROLL, WS_EX_CLIENTEDGE, 16, 78, 448, 24, 0)
-	tokenLabel := "API token"
+	const left, width = 24, formW - 48
+	f.intro = f.control("STATIC", "Normally nothing here needs changing: the address is built in, the WoW folders are found, and the key comes when an administrator approves this PC in Discord.", 0, 0, left, 108, width, 38, 0)
+	f.control("STATIC", "CLAVAI AUDIT ADDRESS", 0, 0, left, 158, width, 18, 0)
+	f.url = f.control("EDIT", "", WS_TABSTOP|ES_AUTOHSCROLL, 0, left+1, 178, width-2, 26, 0)
+	tokenLabel := "API KEY (ONLY IF AN ADMINISTRATOR GAVE YOU ONE)"
 	if f.hasSavedToken {
-		tokenLabel = "API token (leave empty to keep the saved one)"
+		tokenLabel = "API KEY (LEAVE EMPTY TO KEEP THE SAVED ONE)"
 	}
-	f.control("STATIC", tokenLabel, 0, 0, 16, 112, 448, 18, 0)
-	f.token = f.control("EDIT", "", WS_TABSTOP|ES_AUTOHSCROLL|ES_PASSWORD, WS_EX_CLIENTEDGE, 16, 132, 448, 24, 0)
-	f.control("STATIC", "WoW folders with Mogger Management System, one per line", 0, 0, 16, 166, 448, 18, 0)
-	f.folders = f.control("EDIT", "", WS_TABSTOP|WS_VSCROLL|ES_MULTILINE|ES_AUTOVSCROLL|ES_AUTOHSCROLL|ES_WANTRETURN, WS_EX_CLIENTEDGE, 16, 186, 448, 80, 0)
-	f.control("BUTTON", "Add folder...", WS_TABSTOP, 0, 16, 280, 116, 28, idAddFolder)
-	f.control("BUTTON", "Save", WS_TABSTOP|BS_DEFPUSHBUTTON, 0, 276, 280, 90, 28, IDOK)
-	f.control("BUTTON", "Cancel", WS_TABSTOP, 0, 374, 280, 90, 28, IDCANCEL)
+	f.control("STATIC", tokenLabel, 0, 0, left, 216, width, 18, 0)
+	f.token = f.control("EDIT", "", WS_TABSTOP|ES_AUTOHSCROLL|ES_PASSWORD, 0, left+1, 236, width-2, 26, 0)
+	f.control("STATIC", "WOW FOLDERS WITH A MOGGER ADDON, ONE PER LINE", 0, 0, left, 274, width, 18, 0)
+	f.folders = f.control("EDIT", "", WS_TABSTOP|WS_VSCROLL|ES_MULTILINE|ES_AUTOVSCROLL|ES_AUTOHSCROLL|ES_WANTRETURN, 0, left+1, 294, width-2, 80, 0)
+	f.control("BUTTON", "Add folder...", WS_TABSTOP|BS_OWNERDRAW, 0, left, 394, 128, 34, idAddFolder)
+	f.control("BUTTON", "Save", WS_TABSTOP|BS_OWNERDRAW, 0, formW-24-2*104-10, 394, 104, 34, IDOK)
+	f.control("BUTTON", "Cancel", WS_TABSTOP|BS_OWNERDRAW, 0, formW-24-104, 394, 104, 34, IDCANCEL)
+	for _, e := range []uintptr{f.url, f.token, f.folders} {
+		pSendMessageW.Call(e, EM_SETMARGINS, 3, uintptr(scale(6))|uintptr(scale(6))<<16)
+	}
 	if f.hasSavedToken {
 		pSendMessageW.Call(f.token, EM_SETCUEBANNER, 1, u16p("Saved token kept"))
 	}

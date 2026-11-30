@@ -1,37 +1,41 @@
-# Mogger Audit Companion 2.1.0
+# Mogger Audit Companion 2.2.0
 
-Uploads guild audit events, member counts and daily chat totals from Mogger Management System (MMS 4.2.1 or later), plus the Mogger Bank OS transaction ledger and inventory snapshots, to ClavAI. You are the only required uploader. Other officers do not need it.
+Uploads guild audit events, member counts and daily chat totals from Mogger Management System (MMS 4.2.1 or later), plus the Mogger Bank OS transaction ledger and inventory snapshots, to ClavAI.
 
-Version 2 is one program, `MoggerAudit.exe`, with an icon by the clock. It does what the 1.4.2 PowerShell script did, with the same uploads, retries and confirmations. It needs nothing else installed.
+It is one program, `MoggerAudit.exe`, with the Mogger crest by the clock. Officers run it once and do nothing else.
 
-## What you need
+## Install (officers)
 
-- Windows 10 or 11.
-- The ClavAI audit address, starting with `https://`, and an API token. Get both from your ClavAI admin privately. Never post the token in Discord.
+1. Download `MoggerAudit.exe` and double-click it. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**. The exe isn't code-signed, so Windows asks once.
+2. That's all. A Mogger Audit window opens and says **Waiting for approval**. You can close it.
 
-## Install
-
-1. Double-click `MoggerAudit.exe`.
-2. Enter the address and token. It finds your WoW folder with MMS installed, or click **Add folder...** to choose it.
-3. Click **Save**.
-
-It copies itself to `%LOCALAPPDATA%\MoggerAudit`, starts with Windows, and checks every 30 seconds. If the script version is set to start with Windows, it offers to turn that off so the two don't both upload.
-
-Windows may say "Windows protected your PC" the first time, because the exe is not code-signed. Click **More info**, then **Run anyway**.
+On its own, it:
+- copies itself to `%LOCALAPPDATA%\MoggerAudit` and starts with Windows
+- finds your WoW folders with Mogger Management System or Mogger Bank OS, including `_retail_`, `_classic_` and `_forever_`, and looks again every 10 minutes in case you install an addon later
+- asks ClavAI to join. An administrator approves your PC in Discord, and it starts uploading. Nothing is lost while it waits: records collect on your PC and go up once approved.
+- turns off the old script version if it is still set to start with Windows
 
 ## The tray icon
 
-Click the icon for status. Right-click it for:
+Click the crest by the clock for the status window: where your PC stands, what's waiting, and the last upload. Right-click it for:
 
-- **Status...**: what's waiting, the last upload, and any problem.
-- **Upload now**: upload right away, ignoring any wait.
+- **Status...**, **Upload now**
+- **Ask to join again**: only shown after a request was declined or access removed
 - **Upload an export file...**: the manual fallback. Type `/mms audit export` in game, save the text as a `.json` file, and choose it.
 - **Retry rejected**: send records ClavAI refused again, after your admin fixes the cause.
-- **Check for updates**: look for a new version now and install it.
-- **Install updates automatically**: on by default.
-- **Open log**, **Settings...**, **Start with Windows**, **Uninstall...**, **Quit**.
+- **Check for updates**, **Install updates automatically** (on by default)
+- **Open log**, **Settings...**, **Start with Windows**, **Uninstall...**, **Quit**
 
-The icon shows an orange mark when it is not set up or uploads are failing. It tells you once when uploads start failing for a reason you need to act on, such as a refused token.
+The icon gets a red dot when something needs attention. Windows notifications say once when your PC is waiting, approved, declined or removed.
+
+## For administrators
+
+Approval cards appear in channel 1577064742068027392 with **Approve**, **Deny** and **Deny and block**. Approve only PCs whose officer and characters you recognise.
+
+- `/companion-list`: every PC, waiting, approved (with its last upload) or revoked.
+- `/companion-revoke`: when an officer leaves. Their PC's uploads are refused from its next request, and it can't ask again. The **Revoke access** button on their card does the same.
+- `/companion-unblock`: let a revoked or blocked PC ask again.
+- `/companion-test`: check the setup and post a test card.
 
 ## How it works
 
@@ -53,7 +57,7 @@ To install updates yourself instead, untick **Install updates automatically**. I
 | Status says | Meaning | Fix |
 |---|---|---|
 | can't reach ClavAI | ClavAI or your internet is down | Nothing. It retries. |
-| refused the API token (401) | Token wrong or changed | Get the current token, then **Settings...** |
+| Access removed | An administrator revoked this PC | Ask in Discord. Once unblocked, use **Ask to join again**. |
 | refused this guild (403) | ClavAI accepts another guild key | Tell your ClavAI admin. |
 | switched off (503) | Audit uploads are off in ClavAI | Tell your ClavAI admin. |
 | Rejected by ClavAI | ClavAI refused one record as invalid | It's kept aside. Send the Status text to your ClavAI admin, then **Retry rejected** after the fix. |
@@ -62,8 +66,9 @@ The log is at `%LOCALAPPDATA%\MoggerAudit\companion.log`.
 
 ## Security
 
-- The token is encrypted with Windows' own per-user protection (DPAPI). Only your Windows account on this PC can read it.
-- It refuses to send the token over plain `http://`, except to this PC for testing.
+- Each PC gets its own key, issued by ClavAI only after an administrator approves it, and revocable at any time. No key is built into the app.
+- The key, and the secret the PC proves itself with, are encrypted with Windows' own per-user protection (DPAPI). Only your Windows account on this PC can read them.
+- It refuses to send them over plain `http://`, except to this PC for testing.
 - It holds no Discord token, no ClavAI admin login and no Discord permissions. It can only add audit records.
 - It connects only to your ClavAI address, and to GitHub to check for and download updates.
 - It reads the MMS and Bank OS SavedVariables files. It writes only `AuditAck.lua` for MMS, its own folder, and one value under the current user's Windows startup key.

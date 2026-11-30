@@ -34,6 +34,7 @@ const (
 	cmdQuit
 	cmdCheckUpdate
 	cmdAutoUpdate
+	cmdAskAgain
 
 	trayClass = "MoggerAuditTray"
 )
@@ -46,6 +47,7 @@ type summary struct {
 	problem    string // set while uploads are failing
 	tip        string
 	status     string
+	view       StatusView
 }
 
 type trayApp struct {
@@ -63,6 +65,7 @@ type trayApp struct {
 	lastBad string
 	busy    bool // a modal window is open
 
+	welcome bool        // first start: open the status window
 	updated bool        // started by an update: say so once it runs
 	exiting atomic.Bool // an update is taking over; do no more work
 }
@@ -81,7 +84,7 @@ func main() {
 	pCoInitializeEx.Call(0, 0x2)
 
 	a := NewApp(dataDir())
-	a.Unprotect = unprotectToken
+	a.Protect, a.Unprotect, a.FindWowFolders = protectToken, unprotectToken, findWowFolders
 
 	if !claimSingleInstance() {
 		// Already running: ask that copy to show its status, and leave.
@@ -94,14 +97,18 @@ func main() {
 	}
 
 	cfg, err := a.LoadConfig()
+	welcome := hasArg("--welcome")
 	if errors.Is(err, ErrNotSetUp) {
-		if !firstRun(a) {
+		if DefaultAPIURL != "" {
+			firstRunAuto(a)
+		} else if !firstRun(a) {
 			return
 		}
+		welcome = true
 		// Hand over to the installed copy when this one is the download.
 		if dst := installedExe(); !samePath(currentExe(), dst) {
 			releaseSingleInstance()
-			if err := startDetached(dst); err == nil {
+			if err := startDetached(dst, "--welcome"); err == nil {
 				return
 			}
 			claimSingleInstance()
@@ -122,17 +129,39 @@ func main() {
 
 	a.Log("Started (version %s).", Version)
 	tray = &trayApp{app: a, jobs: make(chan func(), 8)}
-	tray.updated = startedByUpdate()
+	tray.updated, tray.welcome = startedByUpdate(), welcome
 	tray.run()
 }
 
-func startedByUpdate() bool {
+func hasArg(want string) bool {
 	for _, arg := range os.Args[1:] {
-		if arg == "--updated" {
+		if arg == want {
 			return true
 		}
 	}
 	return false
+}
+
+func startedByUpdate() bool { return hasArg("--updated") }
+
+// firstRunAuto sets everything up with nothing asked: the built-in ClavAI address, the WoW
+// folders it finds, its own copy, and starting with Windows. The key comes by approval.
+func firstRunAuto(a *App) {
+	if _, _, err := a.EnsureConfig(); err != nil {
+		a.Log("Couldn't save its settings: %v", err)
+	}
+	exe, err := install()
+	if err != nil {
+		exe = currentExe()
+		a.Log("Couldn't copy the app to %s: %v", installedExe(), err)
+	}
+	if err := setAutostart(true, exe); err != nil {
+		a.Log("Couldn't set it to start with Windows: %v", err)
+	}
+	if oldScriptInstalled() {
+		stopOldScript() // this replaces it; running both would upload everything twice
+		a.Log("Turned off the script version's startup shortcut.")
+	}
 }
 
 func setAutostartIfOn(exe string) error {
@@ -157,7 +186,7 @@ func applySettings(a *App, owner uintptr, old *Config) bool {
 	}
 	c := &Config{APIURL: f.apiURL, WowFolders: f.wowFolders}
 	if old != nil {
-		c.TokenProtected, c.AutoUpdate = old.TokenProtected, old.AutoUpdate
+		c.TokenProtected, c.AutoUpdate, c.AutoFolders = old.TokenProtected, old.AutoUpdate, old.AutoFolders
 	}
 	if f.plainToken != "" {
 		p, err := protectToken(f.plainToken)
@@ -216,6 +245,9 @@ func (t *trayApp) run() {
 	t.addIcon()
 
 	go t.worker()
+	if t.welcome {
+		t.openStatus()
+	}
 
 	var m MSG
 	for {
@@ -295,6 +327,7 @@ func trayWndProc(hwnd, msg, wparam, lparam uintptr) uintptr {
 			return 0
 		case msg == wmRefresh, msg == wmNotify:
 			t.refreshIcon()
+			t.refreshStatus()
 			return 0
 		case msg == wmShowStatus:
 			t.showStatus()
@@ -330,12 +363,15 @@ func (t *trayApp) showMenu() {
 	sep := func() { pAppendMenuW.Call(menu, MF_SEPARATOR, 0, 0) }
 
 	item(0, AppName+" "+Version, MF_GRAYED)
-	item(0, strings.TrimPrefix(s.tip, AppName+": "), MF_GRAYED)
+	item(0, s.view.Headline, MF_GRAYED)
 	sep()
 	item(cmdStatus, "Status...", 0)
 	pSetMenuDefaultItem.Call(menu, cmdStatus, 0)
+	if s.view.CanAskAgain {
+		item(cmdAskAgain, "Ask to join again", 0)
+	}
 	ready := uint32(MF_GRAYED)
-	if s.configured {
+	if c, _ := t.app.LoadConfig(); s.configured && !NeedsKey(c) {
 		ready = 0
 	}
 	item(cmdUploadNow, "Upload now", ready)
@@ -460,6 +496,15 @@ func (t *trayApp) command(cmd int) {
 		if err := a.SaveConfig(c); err != nil {
 			messageBox(t.hwnd, "Settings could not be saved: "+err.Error(), AppName, MB_ICONERROR)
 		}
+	case cmdAskAgain:
+		t.enqueue(func() {
+			if err := a.RequestAgain(); err != nil {
+				t.notify("Ask to join again", err.Error(), true)
+				return
+			}
+			st, err := a.Pass(true)
+			t.report(st, err)
+		})
 	case cmdQuit:
 		a.Log("Stopped.")
 		pDestroyWindow.Call(t.hwnd)
@@ -467,24 +512,20 @@ func (t *trayApp) command(cmd int) {
 }
 
 func (t *trayApp) showStatus() {
-	t.modal(func() {
-		c, _ := t.app.LoadConfig()
-		t.mu.Lock()
-		text := t.sum.status
-		t.mu.Unlock()
-		if text == "" {
-			text = t.app.StatusText(c, nil)
-		}
-		if c == nil {
-			if messageBox(t.hwnd, text+"\nSet it up now?", AppName, MB_YESNO|MB_ICONINFORMATION) == IDYES {
+	if t.busy {
+		return
+	}
+	if c, _ := t.app.LoadConfig(); c == nil && DefaultAPIURL == "" {
+		t.modal(func() {
+			if messageBox(t.hwnd, AppName+" is not set up yet. Set it up now?", AppName, MB_YESNO|MB_ICONINFORMATION) == IDYES {
 				if applySettings(t.app, t.hwnd, nil) {
 					t.enqueue(func() { st, err := t.app.Pass(true); t.report(st, err) })
 				}
 			}
-			return
-		}
-		messageBox(t.hwnd, text, AppName+" status", MB_ICONINFORMATION)
-	})
+		})
+		return
+	}
+	t.openStatus()
 }
 
 func (t *trayApp) uninstall() {
@@ -618,7 +659,17 @@ func (t *trayApp) report(st *State, err error) {
 	}
 	if s.configured {
 		s.status = a.StatusText(c, st)
+		s.view = a.View(c, st)
+		if NeedsKey(c) {
+			s.tip = AppName + ": " + s.view.Headline
+			if s.view.Tone == "problem" {
+				s.problem = s.view.Message
+			}
+		}
+	} else {
+		s.view = a.View(nil, nil)
 	}
+	t.tellAccess(c)
 	t.mu.Lock()
 	t.sum = s
 	// Tell the person once when uploads begin failing for a reason other than the
@@ -631,11 +682,35 @@ func (t *trayApp) report(st *State, err error) {
 	pPostMessageW.Call(t.hwnd, wmRefresh, 0, 0)
 }
 
-func problemText(p string) string {
-	if i := strings.Index(p, ": "); i > 0 && i < 20 {
-		p = p[i+2:] // drop the time stamp
+// tellAccess says once when this PC starts waiting, is approved, declined or removed.
+func (t *trayApp) tellAccess(c *Config) {
+	if c == nil {
+		return
 	}
-	return p + ". Nothing is lost; it keeps retrying."
+	a := t.app
+	e := a.LoadEnrollment()
+	now := e.Status
+	if !NeedsKey(c) && e.ApprovedAt != "" {
+		now = "approved"
+	}
+	if now == "" || now == e.Told || (now == "expired") {
+		return
+	}
+	switch now {
+	case "pending":
+		t.notify("Asked to join", "An administrator approves this PC in Discord. You don't need to do anything else.", false)
+	case "approved":
+		if e.Told == "" && e.ApprovedAt == "" {
+			break
+		}
+		t.notify("Approved", "This PC uploads to ClavAI from now on.", false)
+	case "denied":
+		t.notify("Request declined", "An administrator declined this PC. It won't upload.", true)
+	case "revoked":
+		t.notify("Access removed", "An administrator removed this PC's access. It no longer uploads.", true)
+	}
+	e.Told = now
+	_ = a.saveEnrollment(e)
 }
 
 func (t *trayApp) notify(title, text string, warn bool) {

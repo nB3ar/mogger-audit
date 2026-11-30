@@ -509,9 +509,10 @@ func toApiEvent(e map[string]any) (*ApiEvent, error) {
 	} else if eqFold(e["source"], "eventlog") {
 		source = "guild-event-log"
 	}
+	// ClavAI accepts only lowercase; the script passed MMS's spelling through.
 	precision := "unknown"
 	if eqFold(e["timestampPrecision"], "exact", "approximate") {
-		precision = asString(e["timestampPrecision"])
+		precision = strings.ToLower(asString(e["timestampPrecision"]))
 	}
 	ts, err := isoTime(e["timestamp"])
 	if err != nil {

@@ -13,6 +13,7 @@ Pushing a version tag to GitHub builds, tests, signs and publishes a release. Ev
 3. **Give GitHub the keys.** In the repository, open **Settings > Secrets and variables > Actions**.
    - **Secrets** tab, **New repository secret**: name `MOGGER_SIGNING_KEY`, value the line in the private key file.
    - **Variables** tab, **New repository variable**: name `MOGGER_UPDATE_PUBLIC_KEY`, value the line in the public key file.
+   - **Variables** tab again: name `MOGGER_CLAVAI_URL`, value the ClavAI audit address, starting with `https://`. It is built into every release, so officers never type it. To move ClavAI later, change this variable and publish a new release.
 
 4. **Put the private key file in your password manager, then delete it from the folder.** If you lose it, installed copies can't update themselves any more and every officer has to reinstall by hand once.
 

@@ -205,27 +205,6 @@ func stopOldScript() {
 // Finding WoW
 // ---------------------------------------------------------------------------
 
-func hasMMS(folder string) bool {
-	fi, err := os.Stat(mmsAddonDir(folder))
-	return err == nil && fi.IsDir()
-}
-
-// mmsFoldersUnder returns folder itself if MMS is installed there, or else its game
-// folders (_retail_, _classic_ ...) that have it.
-func mmsFoldersUnder(folder string) []string {
-	if hasMMS(folder) {
-		return []string{folder}
-	}
-	var out []string
-	entries, _ := os.ReadDir(folder)
-	for _, e := range entries {
-		if e.IsDir() && hasMMS(filepath.Join(folder, e.Name())) {
-			out = append(out, filepath.Join(folder, e.Name()))
-		}
-	}
-	return out
-}
-
 // findWowFolders looks where the script looked, plus where Battle.net says WoW is.
 func findWowFolders() []string {
 	roots := []string{}
@@ -256,7 +235,7 @@ func findWowFolders() []string {
 	}
 	var found []string
 	for _, r := range roots {
-		for _, f := range mmsFoldersUnder(r) {
+		for _, f := range addonFoldersUnder(r) {
 			dup := false
 			for _, x := range found {
 				dup = dup || samePath(x, f)

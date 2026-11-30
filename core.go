@@ -38,7 +38,7 @@ const (
 // Set at build time by the release workflow (-ldflags -X). A local build keeps the
 // version below and has no update source, so it never updates itself.
 var (
-	Version         = "2.1.0"
+	Version         = "2.2.0"
 	UpdateRepo      = "" // "owner/repo" on GitHub
 	UpdatePublicKey = "" // the release signing key's public half
 )
@@ -52,9 +52,15 @@ type App struct {
 	LogPath    string
 	Echo       bool // also print log lines (the command-line build)
 
-	// Unprotect turns the saved token back into text (Windows DPAPI on Windows).
+	// Protect and Unprotect keep the key and the join secret (Windows DPAPI on Windows).
+	Protect   func(string) (string, error)
 	Unprotect func(string) (string, error)
-	Now       func() time.Time
+	// FindWowFolders finds game folders with a Mogger addon (Windows only).
+	FindWowFolders func() []string
+
+	lastScan    time.Time
+	authRefused bool // ClavAI refused the key during this pass
+	Now         func() time.Time
 
 	mu    sync.Mutex
 	logMu sync.Mutex
@@ -68,7 +74,11 @@ func NewApp(dataDir string) *App {
 		StatePath:  filepath.Join(dataDir, "state.json"),
 		LogPath:    filepath.Join(dataDir, "companion.log"),
 		Now:        time.Now,
-		Unprotect: func(string) (string, error) {
+		Protect:    func(s string) (string, error) { return "plain:" + s, nil }, // test builds only; Windows uses DPAPI
+		Unprotect: func(s string) (string, error) {
+			if strings.HasPrefix(s, "plain:") {
+				return strings.TrimPrefix(s, "plain:"), nil
+			}
 			return "", errors.New("token protection needs Windows; set MOGGER_AUDIT_TOKEN instead")
 		},
 		http: &http.Client{Timeout: 30 * time.Second},
@@ -152,7 +162,8 @@ type Config struct {
 	TokenProtected string   `json:"tokenProtected"`
 	WowFolders     []string `json:"wowFolders"`
 	Version        string   `json:"version"`
-	AutoUpdate     *bool    `json:"autoUpdate,omitempty"` // missing means on
+	AutoUpdate     *bool    `json:"autoUpdate,omitempty"`  // missing means on
+	AutoFolders    bool     `json:"autoFolders,omitempty"` // look for new WoW folders now and then
 }
 
 func (c *Config) AutoUpdateOn() bool { return c == nil || c.AutoUpdate == nil || *c.AutoUpdate }

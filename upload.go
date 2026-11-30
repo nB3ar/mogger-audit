@@ -228,6 +228,7 @@ func (a *App) sendOutbox(c *Config, st *State, ignoreBackoff bool) (bool, error)
 			} else {
 				a.Log("Inventory upload pending for %s (HTTP %d): %s", id, r.Status, errorText(r))
 				if r.Status == 401 || r.Status == 403 {
+					a.authRefused = a.authRefused || r.Status == 401
 					break
 				}
 			}
@@ -459,7 +460,8 @@ func (a *App) sendOutbox(c *Config, st *State, ignoreBackoff bool) (bool, error)
 			case 0:
 				a.setBackoff(st, "can't reach ClavAI: "+errText, 60)
 			case 401:
-				a.setBackoff(st, "ClavAI refused the API token (401). Check the token with your ClavAI admin", 3600)
+				a.authRefused = true
+				a.setBackoff(st, "ClavAI refused this PC's key (401)", 3600)
 			case 403:
 				a.setBackoff(st, "ClavAI refused this guild (403): "+errText, 3600)
 			case 503:
@@ -592,7 +594,7 @@ func (a *App) writeAckFiles(st *State) {
 func (a *App) Pass(ignoreBackoff bool) (*State, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	c, err := a.LoadConfig()
+	c, _, err := a.EnsureConfig()
 	if err != nil {
 		return nil, err
 	}
@@ -600,6 +602,10 @@ func (a *App) Pass(ignoreBackoff bool) (*State, error) {
 	if err != nil {
 		return nil, err
 	}
+	if a.rescanFolders(c) {
+		_ = a.SaveConfig(c)
+	}
+	a.authRefused = false
 	if a.importNew(c, st) > 0 {
 		_ = a.saveState(st)
 	}
@@ -617,7 +623,23 @@ func (a *App) Pass(ignoreBackoff bool) (*State, error) {
 			}
 		}
 	}
+	// No key yet: ask ClavAI to join. Records keep being collected, so nothing is lost while waiting.
+	if NeedsKey(c) {
+		if _, err := a.enrollStep(c, st, ignoreBackoff); err != nil {
+			a.Log("Asking to join failed: %v", err)
+		}
+	}
+	if NeedsKey(c) {
+		st.LastCheck = a.stamp()
+		return st, a.saveState(st)
+	}
 	_, sendErr := a.sendOutbox(c, st, ignoreBackoff)
+	// A key that came from a join request and is now refused: ask ClavAI whether it was revoked.
+	if a.authRefused && a.LoadEnrollment().DeviceID != "" {
+		if _, err := a.enrollStep(c, st, true); err != nil {
+			a.Log("Checking this PC's access failed: %v", err)
+		}
+	}
 	st.LastCheck = a.stamp()
 	if err := a.saveState(st); err != nil {
 		return st, err
@@ -753,6 +775,8 @@ func (a *App) StatusText(c *Config, st *State) string {
 			y(e.Kind)
 		}
 	})
+	head, detail := a.AccessLine(c)
+	fmt.Fprintf(&b, "Access: %s. %s\n", head, detail)
 	fmt.Fprintf(&b, "ClavAI address: %s\n", c.APIURL)
 	fmt.Fprintf(&b, "WoW folders: %s\n\n", strings.Join(c.WowFolders, "; "))
 	fmt.Fprintf(&b, "Waiting to upload: %d audit events, %d member counts, %d chat days, %d bank transactions, %d bank inventory snapshots\n", w.Events, w.Snapshots, w.ChatDays, w.Bank, w.Inventory)

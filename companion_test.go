@@ -227,8 +227,8 @@ func TestApiEventMapping(t *testing.T) {
 		got = append(got, mustJSON(t, ev))
 	}
 	want := []string{
-		// -contains is case-insensitive and keeps MMS's own spelling, as the script does.
-		`{"eventId":"e2","eventType":"leave","character":"Zulín","actor":null,"oldRank":"Member","newRank":null,"rank":null,"timestamp":"2023-11-14T22:15:00.000Z","timestampPrecision":"EXACT","source":"guild-event-log","recordedAt":"2023-11-14T22:16:40.000Z"}`,
+		// Any spelling of exact is sent lowercase, which is all ClavAI accepts.
+		`{"eventId":"e2","eventType":"leave","character":"Zulín","actor":null,"oldRank":"Member","newRank":null,"rank":null,"timestamp":"2023-11-14T22:15:00.000Z","timestampPrecision":"exact","source":"guild-event-log","recordedAt":"2023-11-14T22:16:40.000Z"}`,
 		`{"eventId":"e1","eventType":"promote","character":"Thrall","actor":"Jaina","oldRank":"Member","newRank":"Officer","rank":"Officer","timestamp":"2023-11-14T22:13:20.000Z","timestampPrecision":"exact","source":"live","recordedAt":"2023-11-14T22:13:25.000Z"}`,
 		`{"eventId":"e3","eventType":"join","character":"Rexxar","actor":null,"oldRank":null,"newRank":null,"rank":null,"timestamp":null,"timestampPrecision":"unknown","source":"manual","recordedAt":"2023-11-14T22:18:20.000Z"}`,
 	}
@@ -483,7 +483,7 @@ func TestBackoff(t *testing.T) {
 	fx := setup(t)
 	fx.fake.answer = func(string, map[string]any) (int, any) { return 401, map[string]any{"ok": false, "error": "bad token"} }
 	st, _ := fx.app.Pass(false)
-	if st.Failures != 1 || !strings.Contains(st.LastError, "refused the API token (401)") {
+	if st.Failures != 1 || !strings.Contains(st.LastError, "refused this PC's key (401)") {
 		t.Fatalf("failures %d, error %q", st.Failures, st.LastError)
 	}
 	retry, _ := parseTime(st.RetryAfter)
@@ -544,5 +544,38 @@ func TestStatusText(t *testing.T) {
 		if !strings.Contains(s, want) {
 			t.Errorf("status lacks %q:\n%s", want, s)
 		}
+	}
+}
+
+func TestViewWordsForEachStage(t *testing.T) {
+	fx := setup(t)
+	c, _ := fx.app.LoadConfig()
+	if v := fx.app.View(c, nil); v.Headline != "Uploading" && v.Headline != "All uploaded" {
+		t.Fatalf("with a token: %+v", v)
+	}
+	st, _ := fx.app.Pass(false)
+	if v := fx.app.View(c, st); v.Headline != "All uploaded" || v.Tone != "ok" {
+		t.Fatalf("after upload: %+v", v)
+	}
+	t.Setenv("MOGGER_AUDIT_TOKEN", "")
+	c.TokenProtected = ""
+	e := &Enrollment{DeviceID: "x", Status: "pending"}
+	fx.app.saveEnrollment(e)
+	if v := fx.app.View(c, st); v.Headline != "Waiting for approval" || v.Tone != "wait" {
+		t.Fatalf("pending: %+v", v)
+	}
+	e.Status, e.Blocked = "revoked", true
+	fx.app.saveEnrollment(e)
+	if v := fx.app.View(c, st); v.Headline != "Access removed" || v.Tone != "problem" || v.CanAskAgain {
+		t.Fatalf("revoked and blocked: %+v", v)
+	}
+	e.Status, e.Blocked = "denied", false
+	fx.app.saveEnrollment(e)
+	if v := fx.app.View(c, st); !v.CanAskAgain {
+		t.Fatalf("denied: %+v", v)
+	}
+	c.WowFolders = nil
+	if v := fx.app.View(c, st); v.Headline != "Looking for World of Warcraft" {
+		t.Fatalf("no folders: %+v", v)
 	}
 }
