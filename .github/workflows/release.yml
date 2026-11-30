@@ -1,0 +1,83 @@
+# Builds, signs and publishes Mogger Audit when you push a version tag:
+#   git tag -a v2.1.1 -m "One line officers will see" && git push origin v2.1.1
+# One-time setup: see RELEASING.md.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Check the signing key is set up
+        env:
+          KEY: ${{ secrets.MOGGER_SIGNING_KEY }}
+          PUB: ${{ vars.MOGGER_UPDATE_PUBLIC_KEY }}
+        run: |
+          [ -n "$KEY" ] || { echo "::error::Add the MOGGER_SIGNING_KEY secret. See RELEASING.md."; exit 1; }
+          [ -n "$PUB" ] || { echo "::error::Add the MOGGER_UPDATE_PUBLIC_KEY variable. See RELEASING.md."; exit 1; }
+
+      - name: Read the version and notes from the tag
+        run: |
+          git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          VERSION="${GITHUB_REF_NAME#v}"
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Tag $GITHUB_REF_NAME is not like v2.1.0"; exit 1; }
+          NOTES="$(git for-each-ref --format='%(contents:subject)' "refs/tags/$GITHUB_REF_NAME")"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          { echo "NOTES<<__END__"; echo "$NOTES"; echo "__END__"; } >> "$GITHUB_ENV"
+
+      - name: Test
+        run: go test ./...
+
+      - name: Stamp the version into the Windows resources
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q binutils-mingw-w64-x86-64
+          bash res/set-version.sh "$VERSION"
+
+      - name: Build
+        env:
+          PUB: ${{ vars.MOGGER_UPDATE_PUBLIC_KEY }}
+        run: |
+          mkdir -p dist
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath \
+            -ldflags "-s -w -H=windowsgui -X main.Version=$VERSION -X main.UpdateRepo=$GITHUB_REPOSITORY -X main.UpdatePublicKey=$PUB" \
+            -o dist/MoggerAudit.exe .
+
+      - name: Sign
+        env:
+          MOGGER_SIGNING_KEY: ${{ secrets.MOGGER_SIGNING_KEY }}
+          PUB: ${{ vars.MOGGER_UPDATE_PUBLIC_KEY }}
+        run: |
+          go run ./cmd/moggersign sign -version "$VERSION" -notes "$NOTES" -out dist/latest.json \
+            -url "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/MoggerAudit.exe" \
+            dist/MoggerAudit.exe
+          go run ./cmd/moggersign verify -pub "$PUB" dist/latest.json dist/MoggerAudit.exe
+
+      - name: Zip for first installs
+        run: |
+          mkdir -p "dist/Mogger Audit"
+          cp dist/MoggerAudit.exe README.md "dist/Mogger Audit/"
+          (cd dist && zip -qr "MoggerAudit-$VERSION.zip" "Mogger Audit")
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          FILES=(dist/MoggerAudit.exe dist/latest.json "dist/MoggerAudit-$VERSION.zip")
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${FILES[@]}" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "${FILES[@]}" --title "Mogger Audit $VERSION" --notes "${NOTES:-Mogger Audit $VERSION}"
+          fi
