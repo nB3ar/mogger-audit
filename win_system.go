@@ -1,0 +1,338 @@
+//go:build windows
+
+package main
+
+import (
+	"encoding/base64"
+	"errors"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"unsafe"
+)
+
+// ---------------------------------------------------------------------------
+// The token: encrypted with Windows' per-user protection (DPAPI). Only this
+// Windows account on this PC can read it back.
+// ---------------------------------------------------------------------------
+
+const cryptprotectUIForbidden = 0x1
+
+var tokenEntropy = []byte("MoggerAudit token v2")
+
+func blob(b []byte) *DATA_BLOB {
+	if len(b) == 0 {
+		return &DATA_BLOB{}
+	}
+	return &DATA_BLOB{Size: uint32(len(b)), Data: &b[0]}
+}
+
+func protectToken(token string) (string, error) {
+	in, ent := []byte(token), append([]byte{}, tokenEntropy...)
+	var out DATA_BLOB
+	r, _, err := pCryptProtectData.Call(uintptr(unsafe.Pointer(blob(in))), u16p("Mogger Audit API token"),
+		uintptr(unsafe.Pointer(blob(ent))), 0, 0, cryptprotectUIForbidden, uintptr(unsafe.Pointer(&out)))
+	if r == 0 {
+		return "", err
+	}
+	defer pLocalFree.Call(uintptr(unsafe.Pointer(out.Data)))
+	return base64.StdEncoding.EncodeToString(unsafe.Slice(out.Data, out.Size)), nil
+}
+
+func unprotectToken(saved string) (string, error) {
+	in, err := base64.StdEncoding.DecodeString(saved)
+	if err != nil || len(in) == 0 {
+		return "", errors.New("the saved token can't be read; open Settings and enter it again")
+	}
+	ent := append([]byte{}, tokenEntropy...)
+	var out DATA_BLOB
+	r, _, _ := pCryptUnprotectData.Call(uintptr(unsafe.Pointer(blob(in))), 0, uintptr(unsafe.Pointer(blob(ent))),
+		0, 0, cryptprotectUIForbidden, uintptr(unsafe.Pointer(&out)))
+	if r == 0 {
+		return "", errors.New("the saved token belongs to another Windows account or PC; open Settings and enter it again")
+	}
+	defer pLocalFree.Call(uintptr(unsafe.Pointer(out.Data)))
+	return string(unsafe.Slice(out.Data, out.Size)), nil
+}
+
+// ---------------------------------------------------------------------------
+// Where it lives, and starting with Windows
+// ---------------------------------------------------------------------------
+
+func dataDir() string {
+	base := os.Getenv("LOCALAPPDATA")
+	if base == "" {
+		base, _ = os.UserConfigDir()
+	}
+	return filepath.Join(base, AppID)
+}
+
+func installedExe() string { return filepath.Join(dataDir(), AppID+".exe") }
+
+func currentExe() string {
+	p, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		p = r
+	}
+	return p
+}
+
+func samePath(a, b string) bool {
+	return strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
+}
+
+const runKey = `Software\Microsoft\Windows\CurrentVersion\Run`
+
+func regOpen(root uintptr, path string, access uint32) (uintptr, error) {
+	var h uintptr
+	r, _, _ := pRegOpenKeyExW.Call(root, u16p(path), 0, uintptr(access), uintptr(unsafe.Pointer(&h)))
+	if r != 0 {
+		return 0, syscall.Errno(r)
+	}
+	return h, nil
+}
+
+func regString(root uintptr, path, name string, access uint32) string {
+	h, err := regOpen(root, path, KEY_QUERY_VALUE|access)
+	if err != nil {
+		return ""
+	}
+	defer pRegCloseKey.Call(h)
+	var typ, size uint32
+	if r, _, _ := pRegQueryValueExW.Call(h, u16p(name), 0, uintptr(unsafe.Pointer(&typ)), 0, uintptr(unsafe.Pointer(&size))); r != 0 || size == 0 {
+		return ""
+	}
+	buf := make([]uint16, size/2+1)
+	if r, _, _ := pRegQueryValueExW.Call(h, u16p(name), 0, uintptr(unsafe.Pointer(&typ)), uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&size))); r != 0 {
+		return ""
+	}
+	return syscall.UTF16ToString(buf)
+}
+
+func autostartOn() bool { return regString(HKEY_CURRENT_USER, runKey, AppID, 0) != "" }
+
+func setAutostart(on bool, exe string) error {
+	h, err := regOpen(HKEY_CURRENT_USER, runKey, KEY_SET_VALUE)
+	if err != nil {
+		return err
+	}
+	defer pRegCloseKey.Call(h)
+	if !on {
+		pRegDeleteValueW.Call(h, u16p(AppID))
+		return nil
+	}
+	val, _ := syscall.UTF16FromString(`"` + exe + `"`)
+	r, _, _ := pRegSetValueExW.Call(h, u16p(AppID), 0, REG_SZ, uintptr(unsafe.Pointer(&val[0])), uintptr(len(val)*2))
+	if r != 0 {
+		return syscall.Errno(r)
+	}
+	return nil
+}
+
+// install copies this exe to its own folder, so the copy Windows starts at sign-in
+// does not depend on where the download was.
+func install() (string, error) {
+	dst, src := installedExe(), currentExe()
+	if src == "" || samePath(src, dst) {
+		return dst, nil
+	}
+	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
+		return "", err
+	}
+	in, err := os.Open(src)
+	if err != nil {
+		return "", err
+	}
+	defer in.Close()
+	tmp := dst + ".new"
+	out, err := os.Create(tmp)
+	if err != nil {
+		return "", err
+	}
+	if _, err = io.Copy(out, in); err == nil {
+		err = out.Close()
+	} else {
+		out.Close()
+	}
+	if err != nil {
+		os.Remove(tmp)
+		return "", err
+	}
+	return dst, os.Rename(tmp, dst)
+}
+
+func startDetached(exe string, args ...string) error {
+	cmd := exec.Command(exe, args...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x00000008 | 0x00000200} // DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+	return cmd.Start()
+}
+
+func runHidden(exe string, args ...string) error {
+	cmd := exec.Command(exe, args...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000} // CREATE_NO_WINDOW
+	return cmd.Run()
+}
+
+// ---------------------------------------------------------------------------
+// The script version, if it is still set to start with Windows
+// ---------------------------------------------------------------------------
+
+func oldScriptShortcut() string {
+	return filepath.Join(os.Getenv("APPDATA"), `Microsoft\Windows\Start Menu\Programs\Startup`, "Mogger Audit Companion.lnk")
+}
+
+func oldScriptInstalled() bool {
+	_, err := os.Stat(oldScriptShortcut())
+	return err == nil
+}
+
+// stopOldScript removes the script's startup shortcut and stops the copy running now.
+// Its own folder (%LOCALAPPDATA%\MoggerAuditCompanion) is left as it is.
+func stopOldScript() {
+	_ = os.Remove(oldScriptShortcut())
+	ps := filepath.Join(os.Getenv("SystemRoot"), `System32\WindowsPowerShell\v1.0\powershell.exe`)
+	_ = runHidden(ps, "-NoProfile", "-NonInteractive", "-Command",
+		`Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*MoggerAuditCompanion.ps1*-Run*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`)
+}
+
+// ---------------------------------------------------------------------------
+// Finding WoW
+// ---------------------------------------------------------------------------
+
+func hasMMS(folder string) bool {
+	fi, err := os.Stat(mmsAddonDir(folder))
+	return err == nil && fi.IsDir()
+}
+
+// mmsFoldersUnder returns folder itself if MMS is installed there, or else its game
+// folders (_retail_, _classic_ ...) that have it.
+func mmsFoldersUnder(folder string) []string {
+	if hasMMS(folder) {
+		return []string{folder}
+	}
+	var out []string
+	entries, _ := os.ReadDir(folder)
+	for _, e := range entries {
+		if e.IsDir() && hasMMS(filepath.Join(folder, e.Name())) {
+			out = append(out, filepath.Join(folder, e.Name()))
+		}
+	}
+	return out
+}
+
+// findWowFolders looks where the script looked, plus where Battle.net says WoW is.
+func findWowFolders() []string {
+	roots := []string{}
+	add := func(p string) {
+		if p == "" {
+			return
+		}
+		for _, r := range roots {
+			if samePath(r, p) {
+				return
+			}
+		}
+		if fi, err := os.Stat(p); err == nil && fi.IsDir() {
+			roots = append(roots, p)
+		}
+	}
+	if p := regString(HKEY_LOCAL_MACHINE, `SOFTWARE\Blizzard Entertainment\World of Warcraft`, "InstallPath", KEY_WOW64_32KEY); p != "" {
+		p = filepath.Clean(p)
+		if strings.HasPrefix(strings.ToLower(filepath.Base(p)), "_") {
+			p = filepath.Dir(p) // InstallPath names the game folder (_retail_); look at all of them
+		}
+		add(p)
+	}
+	for _, base := range []string{os.Getenv("ProgramFiles(x86)"), os.Getenv("ProgramFiles"), `C:\Games`, `D:\Games`, `D:\`} {
+		if base != "" {
+			add(filepath.Join(base, "World of Warcraft"))
+		}
+	}
+	var found []string
+	for _, r := range roots {
+		for _, f := range mmsFoldersUnder(r) {
+			dup := false
+			for _, x := range found {
+				dup = dup || samePath(x, f)
+			}
+			if !dup {
+				found = append(found, f)
+			}
+		}
+	}
+	return found
+}
+
+// ---------------------------------------------------------------------------
+// Pickers
+// ---------------------------------------------------------------------------
+
+func pickFolder(owner uintptr, title string) string {
+	name := make([]uint16, 260)
+	bi := BROWSEINFOW{Owner: owner, DisplayName: &name[0], Title: u16(title), Flags: 0x0001 | 0x0040 | 0x0200} // RETURNONLYFSDIRS | NEWDIALOGSTYLE | NONEWFOLDERBUTTON
+	pidl, _, _ := pSHBrowseForFolderW.Call(uintptr(unsafe.Pointer(&bi)))
+	if pidl == 0 {
+		return ""
+	}
+	defer pCoTaskMemFree.Call(pidl)
+	path := make([]uint16, 32768)
+	if r, _, _ := pSHGetPathFromIDListW.Call(pidl, uintptr(unsafe.Pointer(&path[0]))); r == 0 {
+		return ""
+	}
+	return syscall.UTF16ToString(path)
+}
+
+func pickFile(owner uintptr, title string) string {
+	file := make([]uint16, 32768)
+	filter := utf16z("JSON files (*.json)", "*.json", "All files (*.*)", "*.*")
+	ofn := OPENFILENAMEW{Owner: owner, Filter: &filter[0], File: &file[0], MaxFile: uint32(len(file)), Title: u16(title),
+		Flags: 0x00001000 | 0x00000800 | 0x00000008} // FILEMUSTEXIST | PATHMUSTEXIST | NOCHANGEDIR
+	ofn.StructSize = uint32(unsafe.Sizeof(ofn))
+	if r, _, _ := pGetOpenFileNameW.Call(uintptr(unsafe.Pointer(&ofn))); r == 0 {
+		return ""
+	}
+	return syscall.UTF16ToString(file)
+}
+
+// utf16z joins strings as a double-zero-terminated list, as Win32 filters want.
+func utf16z(parts ...string) []uint16 {
+	var out []uint16
+	for _, p := range parts {
+		s, _ := syscall.UTF16FromString(p)
+		out = append(out, s...)
+	}
+	return append(out, 0)
+}
+
+// ---------------------------------------------------------------------------
+// One copy at a time
+// ---------------------------------------------------------------------------
+
+var instanceMutex uintptr
+
+// claimSingleInstance holds a named mutex for the life of the process.
+func claimSingleInstance() bool {
+	h, _, err := pCreateMutexW.Call(0, 0, u16p(`Local\`+AppID))
+	if h == 0 {
+		return true // cannot tell; run anyway
+	}
+	if errno, ok := err.(syscall.Errno); ok && errno == ERROR_ALREADY_EXISTS {
+		pCloseHandle.Call(h)
+		return false
+	}
+	instanceMutex = h
+	return true
+}
+
+func releaseSingleInstance() {
+	if instanceMutex != 0 {
+		pCloseHandle.Call(instanceMutex)
+		instanceMutex = 0
+	}
+}

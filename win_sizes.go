@@ -1,0 +1,22 @@
+//go:build windows && amd64
+
+package main
+
+import "unsafe"
+
+// Compile-time checks: each Win32 struct must have the size Windows expects on x64.
+// A mismatch makes one of these array lengths negative and the build fails.
+const (
+	_ = uint(unsafe.Sizeof(NOTIFYICONDATAW{}) - 976)
+	_ = uint(976 - unsafe.Sizeof(NOTIFYICONDATAW{}))
+	_ = uint(unsafe.Sizeof(WNDCLASSEXW{}) - 80)
+	_ = uint(80 - unsafe.Sizeof(WNDCLASSEXW{}))
+	_ = uint(unsafe.Sizeof(MSG{}) - 48)
+	_ = uint(48 - unsafe.Sizeof(MSG{}))
+	_ = uint(unsafe.Sizeof(BROWSEINFOW{}) - 64)
+	_ = uint(64 - unsafe.Sizeof(BROWSEINFOW{}))
+	_ = uint(unsafe.Sizeof(OPENFILENAMEW{}) - 152)
+	_ = uint(152 - unsafe.Sizeof(OPENFILENAMEW{}))
+	_ = uint(unsafe.Sizeof(DATA_BLOB{}) - 16)
+	_ = uint(16 - unsafe.Sizeof(DATA_BLOB{}))
+)

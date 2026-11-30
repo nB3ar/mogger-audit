@@ -1,0 +1,5 @@
+dist/
+*.exe
+*.part
+mogger-update-private-key.txt
+mogger-update-public-key.txt
