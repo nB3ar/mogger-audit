@@ -229,54 +229,62 @@ func fixedDrives() []string {
 	return out
 }
 
-// findWowFolders looks where the script looked, plus where Battle.net says WoW is.
-func findWowFolders() []string {
-	roots := []string{}
+// wowRoots lists every place WoW may be installed: where Battle.net says it installed it,
+// what Windows lists under installed programs, and the usual folders on every fixed drive.
+func wowRoots() []string {
+	var roots []string
 	add := func(p string) {
+		p = strings.TrimSpace(strings.Trim(p, `"`))
 		if p == "" {
 			return
+		}
+		p = filepath.Clean(p)
+		if strings.HasPrefix(filepath.Base(p), "_") && strings.HasSuffix(filepath.Base(p), "_") {
+			p = filepath.Dir(p) // a game folder (_retail_): look at all game folders beside it
 		}
 		for _, r := range roots {
 			if samePath(r, p) {
 				return
 			}
 		}
-		if fi, err := os.Stat(p); err == nil && fi.IsDir() {
+		if isDir(p) {
 			roots = append(roots, p)
 		}
 	}
-	if p := regString(HKEY_LOCAL_MACHINE, `SOFTWARE\Blizzard Entertainment\World of Warcraft`, "InstallPath", KEY_WOW64_32KEY); p != "" {
-		p = filepath.Clean(p)
-		if strings.HasPrefix(strings.ToLower(filepath.Base(p)), "_") {
-			p = filepath.Dir(p) // InstallPath names the game folder (_retail_); look at all of them
+	// Battle.net's own record of what it installed, wherever that is.
+	if pd := os.Getenv("ProgramData"); pd != "" {
+		if data, err := os.ReadFile(filepath.Join(pd, "Battle.net", "Agent", "product.db")); err == nil {
+			for _, p := range InstallPathsFromProductDB(data) {
+				add(p)
+			}
 		}
-		add(p)
 	}
-	// The usual places on every fixed drive, so a WoW on C:, D: or any other drive is found,
-	// including C:\Program Files (x86)\World of Warcraft\_forever_.
+	// Blizzard's and Windows' registry entries.
+	for _, view := range []uint32{KEY_WOW64_32KEY, KEY_WOW64_64KEY} {
+		for _, game := range []string{"World of Warcraft", `World of Warcraft\Beta`, `World of Warcraft\PTR`} {
+			add(regString(HKEY_LOCAL_MACHINE, `SOFTWARE\Blizzard Entertainment\`+game, "InstallPath", view))
+			add(regString(HKEY_LOCAL_MACHINE, `SOFTWARE\Blizzard Entertainment\`+game, "GamePath", view))
+		}
+		for _, name := range []string{"World of Warcraft", "World of Warcraft Classic", "World of Warcraft Public Test", "Wow"} {
+			add(regString(HKEY_LOCAL_MACHINE, `SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\`+name, "InstallLocation", view))
+		}
+	}
+	// The usual places on every fixed drive.
 	bases := []string{os.Getenv("ProgramFiles(x86)"), os.Getenv("ProgramFiles")}
 	for _, d := range fixedDrives() {
-		bases = append(bases, d+`Program Files (x86)`, d+`Program Files`, d, d+`Games`, d+`Blizzard`, d+`Battle.net`, d+`Program Files (x86)\Battle.net`)
+		bases = append(bases, d+`Program Files (x86)`, d+`Program Files`, d, d+`Games`, d+`Blizzard`, d+`Battle.net`,
+			d+`Program Files (x86)\Battle.net`, d+`Games\Battle.net`, d+`Blizzard Games`, d+`Battle.net Games`)
 	}
 	for _, base := range bases {
 		if base != "" {
 			add(filepath.Join(base, "World of Warcraft"))
 		}
 	}
-	var found []string
-	for _, r := range roots {
-		for _, f := range addonFoldersUnder(r) {
-			dup := false
-			for _, x := range found {
-				dup = dup || samePath(x, f)
-			}
-			if !dup {
-				found = append(found, f)
-			}
-		}
-	}
-	return found
+	return roots
 }
+
+// findWowFolders returns the game folders with a Mogger addon or its saved data.
+func findWowFolders() []string { return CandidateFolders(wowRoots()) }
 
 // ---------------------------------------------------------------------------
 // Pickers

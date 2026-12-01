@@ -38,7 +38,7 @@ const (
 // Set at build time by the release workflow (-ldflags -X). A local build keeps the
 // version below and has no update source, so it never updates itself.
 var (
-	Version         = "2.2.2"
+	Version         = "2.3.0"
 	UpdateRepo      = "" // "owner/repo" on GitHub
 	UpdatePublicKey = "" // the release signing key's public half
 )
@@ -162,8 +162,9 @@ type Config struct {
 	TokenProtected string   `json:"tokenProtected"`
 	WowFolders     []string `json:"wowFolders"`
 	Version        string   `json:"version"`
-	AutoUpdate     *bool    `json:"autoUpdate,omitempty"`  // missing means on
-	AutoFolders    bool     `json:"autoFolders,omitempty"` // look for new WoW folders now and then
+	AutoUpdate     *bool    `json:"autoUpdate,omitempty"`     // missing means on
+	AutoFolders    bool     `json:"autoFolders,omitempty"`    // look for new WoW folders now and then
+	IgnoredFolders []string `json:"ignoredFolders,omitempty"` // removed in settings: automatic finding skips them
 }
 
 func (c *Config) AutoUpdateOn() bool { return c == nil || c.AutoUpdate == nil || *c.AutoUpdate }

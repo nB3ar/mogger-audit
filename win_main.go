@@ -187,6 +187,15 @@ func applySettings(a *App, owner uintptr, old *Config) bool {
 	c := &Config{APIURL: f.apiURL, WowFolders: f.wowFolders}
 	if old != nil {
 		c.TokenProtected, c.AutoUpdate, c.AutoFolders = old.TokenProtected, old.AutoUpdate, old.AutoFolders
+		c.IgnoredFolders = old.IgnoredFolders
+	} else {
+		c.AutoFolders = true
+	}
+	for _, p := range f.ignored {
+		c.IgnoredFolders = appendUniqueFold(c.IgnoredFolders, p)
+	}
+	for _, p := range c.WowFolders {
+		c.IgnoredFolders = removePath(c.IgnoredFolders, p)
 	}
 	if f.plainToken != "" {
 		p, err := protectToken(f.plainToken)

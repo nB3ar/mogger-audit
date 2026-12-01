@@ -98,26 +98,6 @@ func addonFoldersUnder(folder string) []string {
 	return out
 }
 
-// gameFolder turns whatever folder someone picked into the game folder: WTF, Interface,
-// Interface\AddOns or an addon folder inside it all lead back to the folder that holds them.
-func gameFolder(p string) string {
-	p = filepath.Clean(strings.Trim(strings.TrimSpace(p), `"`))
-	base := func(x string) string { return strings.ToLower(filepath.Base(x)) }
-	if parent := filepath.Dir(p); base(parent) == "addons" && base(filepath.Dir(parent)) == "interface" {
-		p = parent // an addon folder
-	}
-	if base(p) == "addons" && base(filepath.Dir(p)) == "interface" {
-		p = filepath.Dir(p)
-	}
-	if base(p) == "interface" || base(p) == "wtf" {
-		p = filepath.Dir(p)
-	}
-	return p
-}
-
-// ResolveFolder returns the game folders with a Mogger addon at or under whatever was picked.
-func ResolveFolder(p string) []string { return addonFoldersUnder(gameFolder(p)) }
-
 func containsPath(list []string, p string) bool {
 	for _, x := range list {
 		if strings.EqualFold(filepath.Clean(x), filepath.Clean(p)) {
@@ -138,7 +118,7 @@ func (a *App) rescanFolders(c *Config) bool {
 	a.lastScan = time.Now()
 	added := false
 	for _, f := range a.FindWowFolders() {
-		if !containsPath(c.WowFolders, f) {
+		if !containsPath(c.WowFolders, f) && !containsPath(c.IgnoredFolders, f) {
 			c.WowFolders = append(c.WowFolders, f)
 			a.Log("Found a new WoW folder with a Mogger addon: %s", f)
 			added = true

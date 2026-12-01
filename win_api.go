@@ -176,6 +176,7 @@ const (
 	KEY_QUERY_VALUE      = 0x0001
 	KEY_SET_VALUE        = 0x0002
 	KEY_WOW64_32KEY      = 0x0200
+	KEY_WOW64_64KEY      = 0x0100
 	REG_SZ               = 1
 )
 
