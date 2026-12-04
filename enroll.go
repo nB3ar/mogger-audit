@@ -25,6 +25,7 @@ var DefaultAPIURL = ""
 const (
 	EnrollRoute       = "/api/v1/companion/enroll"
 	EnrollStatusRoute = "/api/v1/companion/enroll/status"
+	EnrollInfoRoute   = "/api/v1/companion/enroll/info"
 	FolderRescanEvery = 10 * time.Minute
 )
 
@@ -44,7 +45,9 @@ type Enrollment struct {
 	NextCheck       string `json:"nextCheck,omitempty"`
 	LastError       string `json:"lastError,omitempty"`
 	Failures        int    `json:"failures,omitempty"`
-	Told            string `json:"told,omitempty"` // the status the person was last told about
+	Told            string `json:"told,omitempty"`     // the status the person was last told about
+	InfoSent        string `json:"infoSent,omitempty"` // the characters and guilds ClavAI's card shows
+	InfoNext        string `json:"infoNext,omitempty"`
 }
 
 func (a *App) enrollPath() string { return filepath.Join(a.DataDir, "enroll.json") }
@@ -323,6 +326,7 @@ func (a *App) enrollStep(c *Config, st *State, force bool) (bool, error) {
 	e.Failures, e.LastError, e.RequestID, e.Blocked = 0, "", ans.RequestID, ans.Blocked
 	if ask {
 		e.AskAgain = false
+		e.InfoSent = infoPrint(body["characters"].([]string), body["guilds"].([]string))
 		if ans.Status == "pending" && e.Status != "pending" {
 			e.RequestedAt = a.stamp()
 			a.Log("Asked ClavAI to join (request %s). An administrator approves it in Discord.", ans.RequestID)
@@ -377,6 +381,47 @@ func (a *App) enrollStep(c *Config, st *State, force bool) (bool, error) {
 	return got, a.saveEnrollment(e)
 }
 
+func infoPrint(chars, guilds []string) string {
+	return Version + "|" + strings.Join(chars, ",") + "|" + strings.Join(guilds, ",")
+}
+
+// reportInfo keeps the card in Discord up to date. A PC often asks to join before its
+// WoW folder is added or before anyone logs in, so the request goes out with no
+// characters or guild. When they turn up, the PC tells ClavAI, and the card fills in.
+func (a *App) reportInfo(c *Config, st *State) {
+	if testAPIURL(c.APIURL) != "" {
+		return
+	}
+	e := a.LoadEnrollment()
+	if e.DeviceID == "" || e.SecretProtected == "" || e.RequestID == "" || e.Blocked || e.Status == "denied" || e.Status == "revoked" {
+		return
+	}
+	chars, guilds := characters(c), guildsOf(st)
+	if len(chars) == 0 && len(guilds) == 0 {
+		return
+	}
+	now := infoPrint(chars, guilds)
+	if now == e.InfoSent || a.until(e.InfoNext) {
+		return
+	}
+	secret, err := a.enrollSecret(e)
+	if err != nil {
+		return
+	}
+	payload, _ := toJSON(map[string]any{"deviceId": e.DeviceID, "secret": secret, "characters": chars, "guilds": guilds, "appVersion": Version})
+	r := a.post(strings.TrimRight(c.APIURL, "/")+EnrollInfoRoute, "", payload)
+	switch {
+	case r.Status == 200:
+		e.InfoSent, e.InfoNext = now, ""
+		a.Log("Told ClavAI this PC's characters (%d) and guild(s): %s.", len(chars), strings.Join(guilds, ", "))
+	case r.Status == 404:
+		e.InfoNext = a.nowUTC().Add(6 * time.Hour).Format(time.RFC3339Nano) // an older ClavAI without this route
+	default:
+		e.InfoNext = a.nowUTC().Add(time.Hour).Format(time.RFC3339Nano)
+	}
+	_ = a.saveEnrollment(e)
+}
+
 // AccessLine says where this PC stands with ClavAI, for Status and the tray.
 func (a *App) AccessLine(c *Config) (headline, detail string) {
 	e := a.LoadEnrollment()
@@ -399,7 +444,7 @@ func (a *App) AccessLine(c *Config) (headline, detail string) {
 	case e.LastError != "" && e.Status != "pending":
 		return "Can't ask to join yet", e.LastError + ". It keeps trying."
 	case e.Status == "pending":
-		return "Waiting for approval", "An administrator approves this PC in Discord. You don't need to do anything; uploads start on their own once approved."
+		return "Waiting for approval", "Please DM PSL God on Discord for permission. Uploads start on their own once approved."
 	default:
 		return "Asking to join", "Contacting ClavAI to ask for this PC's key."
 	}

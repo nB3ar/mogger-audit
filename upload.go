@@ -634,6 +634,7 @@ func (a *App) Pass(ignoreBackoff bool) (*State, error) {
 			a.Log("Asking to join failed: %v", err)
 		}
 	}
+	a.reportInfo(c, st)
 	if NeedsKey(c) {
 		st.LastCheck = a.stamp()
 		return st, a.saveState(st)

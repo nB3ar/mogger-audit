@@ -225,3 +225,51 @@ func TestEndToEndWithClavAI(t *testing.T) {
 		t.Fatalf("after re-approval: %v, waiting %d", s.Events, st.Waiting())
 	}
 }
+
+// An officer whose WoW isn't anywhere the companion looks: it asks to join with nothing
+// to show, the officer adds the folder in Settings, and the card in Discord fills in.
+func TestEndToEndCardFillsInAfterFolderAdded(t *testing.T) {
+	cl := startClavAI(t)
+	forever := filepath.Join(t.TempDir(), "Battle.net", "World of Warcraft", "_forever_")
+	for _, d := range []string{bankAddonDir(forever), filepath.Join(forever, "WTF", "Account", "ACCT", "SavedVariables"), filepath.Join(forever, "WTF", "Account", "ACCT", "Stormrage", "Thrall")} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(t, filepath.Join(forever, "WTF", "Account", "ACCT", "SavedVariables", "MoggerBankOS.lua"), bankSaved)
+
+	oldURL := DefaultAPIURL
+	DefaultAPIURL = cl.api
+	defer func() { DefaultAPIURL = oldURL }()
+	t.Setenv("MOGGER_AUDIT_TOKEN", "")
+	a := NewApp(filepath.Join(t.TempDir(), "data"))
+	a.FindWowFolders = func() []string { return nil }
+
+	if _, err := a.Pass(false); err != nil {
+		t.Fatal(err)
+	}
+	if s := cl.state(t); len(s.Devices) != 1 || len(s.Devices[0].Characters) != 0 {
+		t.Fatalf("first ask should have nothing to show: %+v", s)
+	}
+
+	// The officer adds the folder in Settings.
+	c, _ := a.LoadConfig()
+	c.WowFolders = []string{forever}
+	if err := a.SaveConfig(c); err != nil {
+		t.Fatal(err)
+	}
+	a.Pass(true)
+	s := cl.state(t)
+	if s.Cards != 1 || strings.Join(s.Devices[0].Characters, ",") != "Thrall-Stormrage" || strings.Join(s.Devices[0].Guilds, ",") != "Mogger-Stormrage" {
+		t.Fatalf("the card should fill in, with no second card: %+v", s)
+	}
+
+	// Approved: nothing new to say, so no more calls; a new character later is reported.
+	cl.do(t, "approve")
+	a.Pass(true)
+	os.MkdirAll(filepath.Join(forever, "WTF", "Account", "ACCT", "Stormrage", "Varian"), 0o755)
+	a.Pass(true)
+	if s := cl.state(t); strings.Join(s.Devices[0].Characters, ",") != "Thrall-Stormrage,Varian-Stormrage" || s.Devices[0].Status != "approved" {
+		t.Fatalf("after approval: %+v", s.Devices[0])
+	}
+}

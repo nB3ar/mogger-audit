@@ -714,7 +714,7 @@ func (t *trayApp) tellAccess(c *Config) {
 	}
 	switch now {
 	case "pending":
-		t.notify("Asked to join", "An administrator approves this PC in Discord. You don't need to do anything else.", false)
+		t.notify("Waiting for approval", "Please DM PSL God on Discord for permission. Uploads start on their own once approved.", false)
 	case "approved":
 		if e.Told == "" && e.ApprovedAt == "" {
 			break
