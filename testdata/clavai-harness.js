@@ -12,6 +12,9 @@ const fs = require('node:fs');
 const dir = process.env.CLAVAI_DIR;
 const api = require(path.join(dir, 'src/guild-audit-api'));
 const enroll = require(path.join(dir, 'src/companion-enrollment'));
+const optional = name => { try { return require(path.join(dir, 'src', name)); } catch { return null; } };
+const members = optional('member-keys');
+const bridge = optional('addon-bridge');
 
 const posts = [];
 const channel = {
@@ -53,6 +56,9 @@ const control = http.createServer(async (req, res) => {
         events: (audit.events || []).map(e => e.eventId),
         snapshots: (audit.rosterSnapshots || []).length,
         bankTransactions: (bank.transactions || []).length,
+        members: members ? Object.values(members.loadStore().devices).map(d => ({ status: d.status, characters: d.claimed || [] })) : [],
+        roster: members && members.loadStore().roster ? members.loadStore().roster.count : 0,
+        addonActions: bridge ? Object.fromEntries(Object.entries(bridge.loadDb().actions || {}).map(([id, a]) => [id, { status: a.status, rankIndex: a.payload?.rankIndex ?? null }])) : {},
       };
     } else { res.writeHead(404); return res.end(); }
     if (out && out.error) throw new Error(out.error);

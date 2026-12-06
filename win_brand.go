@@ -350,7 +350,11 @@ func (t *trayApp) openStatus() {
 	w := &statusWindow{}
 	w.hwnd = centeredWindow(statusClass, AppName, statusW, statusH)
 	statusWin = w
-	w.upload = ownerButton(w.hwnd, "Upload now", idStatusUpload)
+	uploadText := "Upload now"
+	if c, _ := t.app.LoadConfig(); c != nil && !t.app.IsOfficerPC(c) {
+		uploadText = "Sync now"
+	}
+	w.upload = ownerButton(w.hwnd, uploadText, idStatusUpload)
 	w.details = ownerButton(w.hwnd, "Details", idStatusDetails)
 	w.close = ownerButton(w.hwnd, "Close", idStatusClose)
 	w.ask = ownerButton(w.hwnd, "Ask again", idStatusAsk)

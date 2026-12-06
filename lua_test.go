@@ -1,0 +1,99 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func TestParseSavedVariables(t *testing.T) {
+	src := "\xef\xbb\xbf" + `
+-- a comment
+MoggerCompanionDB = {
+	["outbox"] = {
+		["a-1"] = { ["id"] = "a-1", ["title"] = "Say \"hi\"\n\226\128\148 ok\65", ["startsAt"] = 1.7e9, ["neg"] = -12, ["hex"] = 0x1F },
+	},
+	["list"] = { "x", "y", nil, [5] = "five", },
+	["long"] = [==[
+line]]one]==],
+	["flag"] = false, --[[ block
+	comment ]] ["on"] = true; [10] = 3.5,
+}
+Other = nil
+`
+	got, err := ParseSavedVariables(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db := got["MoggerCompanionDB"].(map[string]any)
+	a := db["outbox"].(map[string]any)["a-1"].(map[string]any)
+	if a["title"] != "Say \"hi\"\n— okA" || a["startsAt"] != 1.7e9 || a["neg"] != -12.0 || a["hex"] != 31.0 {
+		t.Fatalf("action: %#v", a)
+	}
+	if l := db["list"].(map[string]any); l["1"] != "x" || l["2"] != "y" || l["3"] != nil || l["5"] != "five" {
+		t.Fatalf("list: %#v", l)
+	}
+	if db["long"] != "line]]one" || db["flag"] != false || db["on"] != true || db["10"] != 3.5 {
+		t.Fatalf("db: %#v", db)
+	}
+	if _, has := got["Other"]; !has {
+		t.Fatal("Other should be present (as nil)")
+	}
+	for _, bad := range []string{`X = {`, `X = "open`, `= 1`, `X = @`} {
+		if _, err := ParseSavedVariables(bad); err == nil {
+			t.Fatalf("%q should not parse", bad)
+		}
+	}
+}
+
+func TestToLuaRoundTrip(t *testing.T) {
+	in := map[string]any{"title": "Quote \" back\\slash\nnew\x01", "n": 3.0, "f": 2.5, "list": []any{"a", map[string]any{"end": true}},
+		"empty": []any{}, "and": "reserved key", "1bad": "odd key", "nested": map[string]any{"x": nil, "y": false}}
+	got, err := ParseSavedVariables("V = " + ToLua(in))
+	if err != nil {
+		t.Fatalf("%v\n%s", err, ToLua(in))
+	}
+	want := map[string]any{"title": in["title"], "n": 3.0, "f": 2.5, "list": map[string]any{"1": "a", "2": map[string]any{"end": true}},
+		"empty": map[string]any{}, "and": "reserved key", "1bad": "odd key", "nested": map[string]any{"y": false}}
+	if !reflect.DeepEqual(got["V"], want) {
+		t.Fatalf("got %#v\nwant %#v", got["V"], want)
+	}
+}
+
+func TestCleanActionKeepsKnownFields(t *testing.T) {
+	a := cleanAction(map[string]any{"id": "x-1", "kind": "policy", "by": "A-R", "target": 4.0, "rankIndex": 2.4, "secret": "drop", "title": 5.0})
+	want := map[string]any{"id": "x-1", "kind": "policy", "by": "A-R", "target": int64(4), "rankIndex": int64(2)}
+	if !reflect.DeepEqual(a, want) {
+		t.Fatalf("%#v", a)
+	}
+	if cleanAction(map[string]any{"kind": "rsvp"}) != nil || cleanAction("x") != nil {
+		t.Fatal("an action needs an id")
+	}
+}
+
+func TestCharacterGroupsFallBackToFolders(t *testing.T) {
+	game := filepath.Join(t.TempDir(), "_forever_")
+	for _, d := range []string{filepath.Join(game, "Interface", "AddOns", CompanionAddon), filepath.Join(game, "WTF", "Account", "A", "SavedVariables"), filepath.Join(game, "WTF", "Account", "A", "Forever", "Rhea")} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c := &Config{WowFolders: []string{game}}
+	if g := characterGroups(c); len(g) != 1 || g[0][0] != "Rhea-Forever" {
+		t.Fatalf("no saved names yet: %v", g)
+	}
+	sv := filepath.Join(game, "WTF", "Account", "A", "SavedVariables", "MoggerCompanion.lua")
+	if err := os.WriteFile(sv, []byte(`MoggerCompanionDB = { ["myRsvp"] = { ["Rhea-Forever"] = {}, ["Old-Forever"] = {} },
+		["characters"] = { ["Rhea-Forever"] = { ["key"] = "Rhea-Forever", ["roster"] = "Rhea-Stonebrook", ["display"] = "Rhea Stonebrook" } } }`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	g := characterGroups(c)
+	if len(g) != 2 || strings.Join(g[0], ",") != "Rhea-Stonebrook,Rhea-Forever" || g[1][0] != "Old-Forever" {
+		t.Fatalf("saved names: %v", g)
+	}
+	if strings.Join(characters(c), ",") != "Rhea-Stonebrook,Old-Forever" {
+		t.Fatalf("characters: %v", characters(c))
+	}
+}

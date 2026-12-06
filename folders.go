@@ -23,11 +23,12 @@ type FolderCheck struct {
 	Bank      bool // Mogger Bank OS is installed
 	MMSData   bool // MMS has saved data (WoW was logged into with it)
 	BankData  bool
+	Companion bool     // Mogger Companion (the guild calendar add-on) is installed
 	Misplaced []string // addons unzipped where WoW won't load them
 }
 
 // Ready means there is something for the companion to read now or after the next login.
-func (f FolderCheck) Ready() bool { return f.MMS || f.Bank || f.MMSData || f.BankData }
+func (f FolderCheck) Ready() bool { return f.MMS || f.Bank || f.MMSData || f.BankData || f.Companion }
 
 // Status says in a line what was found: tone is ok, wait or problem.
 func (f FolderCheck) Status() (tone, text string) {
@@ -41,11 +42,17 @@ func (f FolderCheck) Status() (tone, text string) {
 	if f.Bank || f.BankData {
 		have = append(have, "Mogger Bank OS")
 	}
+	if f.Companion {
+		have = append(have, "Mogger Companion")
+	}
 	if len(have) == 0 {
 		if len(f.Misplaced) > 0 {
 			return "problem", f.Misplaced[0]
 		}
 		return "wait", "World of Warcraft found, but no Mogger addon yet. Uploads start once one is installed."
+	}
+	if len(have) > 2 {
+		have = []string{strings.Join(have[:len(have)-1], ", "), have[len(have)-1]}
 	}
 	text = strings.Join(have, " and ") + " found."
 	if (f.MMS && !f.MMSData) || (f.Bank && !f.BankData) {
@@ -73,7 +80,17 @@ func isGameFolder(p string) bool {
 	return len(matches) > 0
 }
 
-var addonLabels = map[string]string{"MoggerManagementSystem": "Mogger Management System", "MoggerBankOS": "Mogger Bank OS"}
+var addonLabels = map[string]string{"MoggerManagementSystem": "Mogger Management System", "MoggerBankOS": "Mogger Bank OS", "MoggerCompanion": "Mogger Companion"}
+
+func installed(f FolderCheck, name string) bool {
+	switch name {
+	case "MoggerBankOS":
+		return f.Bank
+	case "MoggerManagementSystem":
+		return f.MMS
+	}
+	return f.Companion
+}
 
 // InspectFolder checks one game folder.
 func InspectFolder(p string) FolderCheck {
@@ -84,6 +101,7 @@ func InspectFolder(p string) FolderCheck {
 	addons := filepath.Join(p, "Interface", "AddOns")
 	f.MMS = isFile(filepath.Join(addons, "MoggerManagementSystem", "MoggerManagementSystem.toc")) || isDir(filepath.Join(addons, "MoggerManagementSystem"))
 	f.Bank = isFile(filepath.Join(addons, "MoggerBankOS", "MoggerBankOS.toc")) || isDir(filepath.Join(addons, "MoggerBankOS"))
+	f.Companion = isDir(filepath.Join(addons, "MoggerCompanion"))
 	accounts, _ := os.ReadDir(filepath.Join(p, "WTF", "Account"))
 	for _, a := range accounts {
 		sv := filepath.Join(p, "WTF", "Account", a.Name(), "SavedVariables")
@@ -102,9 +120,9 @@ func InspectFolder(p string) FolderCheck {
 			}
 			inner := filepath.Join(addons, e.Name(), name)
 			switch {
-			case isFile(filepath.Join(inner, name+".toc")) && !(name == "MoggerBankOS" && f.Bank) && !(name == "MoggerManagementSystem" && f.MMS):
+			case isFile(filepath.Join(inner, name+".toc")) && !installed(f, name):
 				f.Misplaced = append(f.Misplaced, label+" is unzipped one folder too deep, so WoW won't load it. Move AddOns\\"+e.Name()+"\\"+name+" up into AddOns.")
-			case isFile(filepath.Join(addons, e.Name(), name+".toc")) && !(name == "MoggerBankOS" && f.Bank) && !(name == "MoggerManagementSystem" && f.MMS):
+			case isFile(filepath.Join(addons, e.Name(), name+".toc")) && !installed(f, name):
 				f.Misplaced = append(f.Misplaced, label+" is in a folder named "+e.Name()+", so WoW won't load it. Rename it to "+name+".")
 			}
 		}

@@ -35,6 +35,7 @@ const (
 	cmdCheckUpdate
 	cmdAutoUpdate
 	cmdAskAgain
+	cmdOfficer
 
 	trayClass = "MoggerAuditTray"
 )
@@ -382,12 +383,22 @@ func (t *trayApp) showMenu() {
 	if s.view.CanAskAgain {
 		item(cmdAskAgain, "Ask to join again", 0)
 	}
+	c, _ := t.app.LoadConfig()
+	officer := c != nil && t.app.IsOfficerPC(c)
 	ready := uint32(MF_GRAYED)
-	if c, _ := t.app.LoadConfig(); s.configured && !NeedsKey(c) {
+	if s.configured && c != nil && !NeedsKey(c) {
 		ready = 0
 	}
-	item(cmdUploadNow, "Upload now", ready)
-	item(cmdUploadFile, "Upload an export file...", ready)
+	if officer {
+		item(cmdUploadNow, "Upload now", ready)
+		item(cmdUploadFile, "Upload an export file...", ready)
+	} else {
+		sync := uint32(MF_GRAYED)
+		if tok, _ := t.app.bridgeToken(c); tok != "" {
+			sync = 0
+		}
+		item(cmdUploadNow, "Sync calendar now", sync)
+	}
 	retry := fmt.Sprintf("Retry rejected (%d)", s.rejected)
 	if s.rejected == 0 {
 		item(cmdRetryRejected, "Retry rejected", MF_GRAYED)
@@ -397,6 +408,9 @@ func (t *trayApp) showMenu() {
 	item(cmdOpenLog, "Open log", 0)
 	sep()
 	item(cmdSettings, "Settings...", 0)
+	if c != nil && !officer {
+		item(cmdOfficer, "Request officer access...", 0)
+	}
 	auto := uint32(0)
 	if autostartOn() {
 		auto = MF_CHECKED
@@ -443,6 +457,10 @@ func (t *trayApp) command(cmd int) {
 		t.enqueue(func() {
 			st, err := a.Pass(true)
 			t.report(st, err)
+			if c, _ := a.LoadConfig(); c != nil && !a.IsOfficerPC(c) {
+				t.notify("Calendar", a.CalendarLine(c)+".", a.LoadBridge().LastError != "")
+				return
+			}
 			t.notify("Upload now", resultLine(st, err), err != nil || (st != nil && st.Waiting() > 0 && st.Failures > 0))
 		})
 	case cmdUploadFile:
@@ -514,6 +532,20 @@ func (t *trayApp) command(cmd int) {
 				t.notify("Ask to join again", err.Error(), true)
 				return
 			}
+			st, err := a.Pass(true)
+			t.report(st, err)
+		})
+	case cmdOfficer:
+		if messageBox(t.hwnd, "Officers upload guild audit and bank data, which needs an administrator's approval in Discord.\n\n"+
+			"Ask for officer access for this PC? Your calendar access keeps working while you wait.", AppName, MB_YESNO|MB_ICONQUESTION) != IDYES {
+			return
+		}
+		t.enqueue(func() {
+			if err := a.RequestOfficerAccess(); err != nil {
+				t.notify("Request officer access", err.Error(), true)
+				return
+			}
+			a.Log("Asked for officer access.")
 			st, err := a.Pass(true)
 			t.report(st, err)
 		})
@@ -704,6 +736,23 @@ func (t *trayApp) tellAccess(c *Config) {
 		return
 	}
 	a := t.app
+	if !a.IsOfficerPC(c) {
+		m := a.LoadMembership()
+		if m.Status == "" || m.Status == m.Told || m.Status == "waiting" {
+			return
+		}
+		switch m.Status {
+		case "active":
+			t.notify("Calendar connected", "Your guild calendar now syncs with Discord. /reload in WoW to see it.", false)
+		case "left":
+			t.notify("Calendar access stopped", "None of this PC's characters is in the guild any more.", true)
+		case "revoked":
+			t.notify("Calendar access removed", "An officer turned off this PC's calendar access.", true)
+		}
+		m.Told = m.Status
+		_ = a.saveMembership(m)
+		return
+	}
 	e := a.LoadEnrollment()
 	now := e.Status
 	if !NeedsKey(c) && e.ApprovedAt != "" {

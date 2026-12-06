@@ -69,7 +69,7 @@ func (a *App) saveEnrollment(e *Enrollment) error {
 // Folders
 // ---------------------------------------------------------------------------
 
-var addonNames = []string{"MoggerManagementSystem", "MoggerBankOS"}
+var addonNames = []string{"MoggerManagementSystem", "MoggerBankOS", "MoggerCompanion"}
 
 func bankAddonDir(wow string) string {
 	return filepath.Join(wow, "Interface", "AddOns", "MoggerBankOS")
@@ -150,7 +150,10 @@ func (a *App) EnsureConfig() (*Config, bool, error) {
 
 // characters lists the WoW characters on this PC (WTF/Account/*/Realm/Character), so the
 // administrator can tell whose PC is asking.
-func characters(c *Config) []string {
+// folderCharacters lists characters from WoW's folders (WTF\Account\<account>\<realm>\<character>).
+// On WoW Forever these can differ from the names in game, so the names Mogger Companion
+// saves come first (see characterGroups).
+func folderCharacters(c *Config) []string {
 	var out []string
 	for _, wow := range c.WowFolders {
 		accounts, _ := os.ReadDir(filepath.Join(wow, "WTF", "Account"))
@@ -424,6 +427,9 @@ func (a *App) reportInfo(c *Config, st *State) {
 
 // AccessLine says where this PC stands with ClavAI, for Status and the tray.
 func (a *App) AccessLine(c *Config) (headline, detail string) {
+	if c != nil && NeedsKey(c) && !a.IsOfficerPC(c) {
+		return a.MemberLine()
+	}
 	e := a.LoadEnrollment()
 	switch {
 	case c == nil:

@@ -412,7 +412,7 @@ func runSetupForm(old *Config) *setupForm {
 	f.hwnd = centeredWindow("MoggerAuditSetup", AppName+" settings", formW, formH)
 
 	const left, width = 24, formW - 48
-	f.intro = f.control("STATIC", "Normally nothing here needs changing: the address is built in, the WoW folders are found, and the key comes when an administrator approves this PC in Discord.", 0, 0, left, 108, width, 38, 0)
+	f.intro = f.control("STATIC", "Normally nothing here needs changing: the address is built in, the WoW folders are found, and access comes on its own (officers: once approved in Discord).", 0, 0, left, 108, width, 38, 0)
 	f.control("STATIC", "CLAVAI AUDIT ADDRESS", 0, 0, left, 158, width, 18, 0)
 	f.url = f.control("EDIT", "", WS_TABSTOP|ES_AUTOHSCROLL, 0, left+1, 178, width-2, 26, 0)
 	tokenLabel := "API KEY (ONLY IF AN ADMINISTRATOR GAVE YOU ONE)"

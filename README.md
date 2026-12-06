@@ -1,10 +1,34 @@
-# Mogger Audit Companion 2.2.0
+# Mogger Audit Companion 2.4.1
 
-Uploads guild audit events, member counts and daily chat totals from Mogger Management System (MMS 4.2.1 or later), plus the Mogger Bank OS transaction ledger and inventory snapshots, to ClavAI.
+Connects the Mogger add-ons to ClavAI and Discord:
 
-It is one program, `MoggerAudit.exe`, with the Mogger crest by the clock. Officers run it once and do nothing else.
+- **For every member:** syncs the Mogger Companion guild calendar. New events, RSVPs and dungeon signups made in game go to Discord, and the Discord calendar comes back into the game. This replaces the separate Mogger Companion Bridge (Node.js).
+- **For officers:** also uploads guild audit events, member counts and daily chat totals from Mogger Management System (MMS 4.2.1 or later), plus the Mogger Bank OS ledger and inventory snapshots.
+
+It is one program, `MoggerAudit.exe`, with the Mogger crest by the clock. Everyone runs it once and does nothing else.
+
+## Two kinds of access
+
+| | Members | Officers |
+|---|---|---|
+| Who | Any PC without Mogger Management System or Mogger Bank OS | PCs with MMS or Bank OS, or after **Request officer access...** |
+| How access starts | On its own, once one of the PC's characters is on the guild roster | An administrator approves the PC in Discord |
+| What it does | Calendar sync only | Calendar sync, audit and bank uploads, and sends the guild roster |
+| When it ends | On its own, 7 days after none of its characters is on the roster (left the guild), or `/companion-members revoke` | `/companion-revoke` or the card's **Revoke access** button |
+
+A member key can't upload audit or bank data, can only act for its own characters (one PC per character), takes ranks from the officers' roster instead of trusting the PC, and its new events always wait for an officer's **Approve & Post**.
+
+It knows a PC's characters by the names the game uses, which Mogger Companion saves at each login. On WoW Forever one character goes by several names ("Triss-Realm" in game actions, "Triss-Merigould" on the roster), and all of them count. Until a character has logged in with Mogger Companion 1.1.2, it falls back to WoW's folder names. If a member's PC says **Waiting** with "None of this PC's characters is on the guild roster yet", they log in on a guild character and type `/reload`.
+
+## Install (members)
+
+1. Install the Mogger Companion add-on (1.1.2 or later).
+2. Download `MoggerAudit.exe` and double-click it. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**.
+3. That's all. It finds WoW, gets this PC's calendar access, and starts with Windows. After you create an event or RSVP in game, use **Save & Sync (Reload)** in the add-on.
 
 ## Install (officers)
+
+Install Mogger Companion 1.1.2 or later too: officers' PCs send the guild roster it saves, which gives members their access.
 
 1. Download `MoggerAudit.exe` and double-click it. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**. The exe isn't code-signed, so Windows asks once.
 2. That's all. A Mogger Audit window opens and says **Waiting for approval**. You can close it.
@@ -19,7 +43,8 @@ On its own, it:
 
 Click the crest by the clock for the status window: where your PC stands, what's waiting, and the last upload. Right-click it for:
 
-- **Status...**, **Upload now**
+- **Status...**, **Upload now** (members: **Sync calendar now**)
+- **Request officer access...**: members' PCs only. Asks an administrator in Discord; calendar access keeps working meanwhile.
 - **Ask to join again**: only shown after a request was declined or access removed
 - **Upload an export file...**: the manual fallback. Type `/mms audit export` in game, save the text as a `.json` file, and choose it.
 - **Retry rejected**: send records ClavAI refused again, after your admin fixes the cause.
@@ -36,6 +61,10 @@ Approval cards appear in channel 1577064742068027392 with **Approve**, **Deny** 
 - `/companion-revoke`: when an officer leaves. Their PC's uploads are refused from its next request, and it can't ask again. The **Revoke access** button on their card does the same.
 - `/companion-unblock`: let a revoked or blocked PC ask again.
 - `/companion-test`: check the setup and post a test card.
+- `/companion-members list`: members' PCs (active, waiting, left the guild, revoked), the roster they're checked against, and any character claimed by two PCs.
+- `/companion-members revoke` / `unblock`: turn a member PC's calendar access off or back on.
+
+Member keys need a roster: until an officer's Mogger Audit 2.4.1 with Mogger Companion 1.1.2 has synced once, members' PCs wait.
 
 ## How it works
 
@@ -69,9 +98,9 @@ The log is at `%LOCALAPPDATA%\MoggerAudit\companion.log`.
 - Each PC gets its own key, issued by ClavAI only after an administrator approves it, and revocable at any time. No key is built into the app.
 - The key, and the secret the PC proves itself with, are encrypted with Windows' own per-user protection (DPAPI). Only your Windows account on this PC can read them.
 - It refuses to send them over plain `http://`, except to this PC for testing.
-- It holds no Discord token, no ClavAI admin login and no Discord permissions. It can only add audit records.
+- It holds no Discord token, no ClavAI admin login and no Discord permissions. An officer key can only add audit records and sync the calendar; a member key can only sync the calendar.
 - It connects only to your ClavAI address, and to GitHub to check for and download updates.
-- It reads the MMS and Bank OS SavedVariables files. It writes only `AuditAck.lua` for MMS, its own folder, and one value under the current user's Windows startup key.
+- It reads the MMS, Bank OS and Mogger Companion SavedVariables files. It writes only `AuditAck.lua` for MMS, `ClavAIFeed.lua` for Mogger Companion, its own folder, and one value under the current user's Windows startup key.
 
 ## Changes from the 1.4.2 script
 

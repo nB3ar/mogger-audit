@@ -37,7 +37,9 @@ func (a *App) View(c *Config, st *State) StatusView {
 	switch {
 	case len(c.WowFolders) == 0:
 		v.Headline, v.Tone = "Looking for World of Warcraft", "wait"
-		v.Message = "No WoW folder with Mogger Management System or Mogger Bank OS was found yet. It looks again every 10 minutes, or choose the folder in Settings."
+		v.Message = "No WoW folder with a Mogger add-on (Mogger Companion, Mogger Management System or Mogger Bank OS) was found yet. It looks again every 10 minutes, or choose the folder in Settings."
+	case !a.IsOfficerPC(c):
+		return a.memberView(c)
 	case NeedsKey(c):
 		head, detail := a.AccessLine(c)
 		v.Headline, v.Message = head, detail
@@ -83,6 +85,7 @@ func (a *App) View(c *Config, st *State) StatusView {
 		{"Access", access},
 		{"Waiting to upload", waitText},
 		{"Last upload", localTime(st.LastSuccess)},
+		{"Calendar", a.CalendarLine(c)},
 		{"WoW folders", folders},
 	}
 	if len(st.Rejected) > 0 {
@@ -96,4 +99,39 @@ func problemText(p string) string {
 		p = p[i+2:] // drop the time stamp
 	}
 	return strings.TrimRight(p, ".") + ". Nothing is lost; it keeps trying."
+}
+
+// memberView is the status for a member PC: it only syncs the guild calendar.
+func (a *App) memberView(c *Config) StatusView {
+	head, detail := a.MemberLine()
+	v := StatusView{Headline: head, Message: detail, Tone: "wait"}
+	m := a.LoadMembership()
+	b := a.LoadBridge()
+	switch {
+	case m.Status == "revoked" || m.Status == "left":
+		v.Tone = "problem"
+	case m.Status == "active" && len(companionFolders(c)) == 0:
+		v.Headline, v.Tone = "Mogger Companion not found", "problem"
+		v.Message = "Install the Mogger Companion add-on, or choose its WoW folder in Settings."
+	case m.Status == "active" && b.LastError != "":
+		v.Headline, v.Tone = "Can't sync right now", "problem"
+		v.Message = problemText(b.LastError)
+	case m.Status == "active":
+		v.Headline, v.Tone = "Calendar connected", "ok"
+		v.Message = "Your guild calendar syncs with Discord. New events and RSVPs go up after you /reload or log out in WoW."
+	}
+	folders := "None found yet"
+	if len(c.WowFolders) > 0 {
+		folders = strings.Join(c.WowFolders, "\n")
+	}
+	access := "Member"
+	if m.Status != "active" {
+		access = head
+	}
+	v.Facts = [][2]string{
+		{"Access", access + ". Officers: Request officer access in the tray menu."},
+		{"Calendar", a.CalendarLine(c)},
+		{"WoW folders", folders},
+	}
+	return v
 }

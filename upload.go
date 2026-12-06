@@ -628,13 +628,22 @@ func (a *App) Pass(ignoreBackoff bool) (*State, error) {
 			}
 		}
 	}
-	// No key yet: ask ClavAI to join. Records keep being collected, so nothing is lost while waiting.
-	if NeedsKey(c) {
+	// Officers' PCs ask to join and wait for approval in Discord; records keep being collected,
+	// so nothing is lost while waiting. Every other PC gets a member key on its own.
+	officer := a.IsOfficerPC(c)
+	if officer && NeedsKey(c) {
 		if _, err := a.enrollStep(c, st, ignoreBackoff); err != nil {
 			a.Log("Asking to join failed: %v", err)
 		}
 	}
-	a.reportInfo(c, st)
+	if officer {
+		a.reportInfo(c, st)
+	}
+	// Officers waiting for approval get member access meanwhile, so their calendar works.
+	if !officer || NeedsKey(c) {
+		a.memberStep(c, ignoreBackoff)
+	}
+	a.bridgeStep(c, ignoreBackoff)
 	if NeedsKey(c) {
 		st.LastCheck = a.stamp()
 		return st, a.saveState(st)
@@ -783,6 +792,7 @@ func (a *App) StatusText(c *Config, st *State) string {
 	})
 	head, detail := a.AccessLine(c)
 	fmt.Fprintf(&b, "Access: %s. %s\n", head, detail)
+	fmt.Fprintf(&b, "Calendar: %s\n", a.CalendarLine(c))
 	fmt.Fprintf(&b, "ClavAI address: %s\n", c.APIURL)
 	fmt.Fprintf(&b, "WoW folders: %s\n\n", strings.Join(c.WowFolders, "; "))
 	fmt.Fprintf(&b, "Waiting to upload: %d audit events, %d member counts, %d chat days, %d bank transactions, %d bank inventory snapshots\n", w.Events, w.Snapshots, w.ChatDays, w.Bank, w.Inventory)

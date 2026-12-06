@@ -1,0 +1,448 @@
+package main
+
+// The Mogger Companion bridge, built in (it was a separate Node.js program, the
+// Mogger Companion Bridge 1.2.0).
+//
+// World of Warcraft add-ons can't use the internet. So, for every WoW folder with
+// the Mogger Companion add-on, this:
+//   - reads the add-on's saved data (WTF\Account\*\SavedVariables\MoggerCompanion.lua,
+//     written when you log out or /reload),
+//   - sends the new events, RSVPs and signups waiting there to ClavAI,
+//   - writes the guild calendar ClavAI returns into
+//     Interface\AddOns\MoggerCompanion\ClavAIFeed.lua, which the game reads at the
+//     next login or /reload.
+// It syncs every minute, and soon after the game saves.
+//
+// An officer's PC also sends the guild roster the add-on saved, which ClavAI uses
+// to give members' PCs their access (member.go).
+
+import (
+	"encoding/json"
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	AddonSyncRoute    = "/api/v1/addon/sync"
+	CompanionAddon    = "MoggerCompanion"
+	BridgeEvery       = 60 * time.Second
+	bridgeKeepResults = 7 * 24 * time.Hour
+	maxBridgeActions  = 200
+)
+
+type bridgeResult struct {
+	Status  string `json:"status"`
+	EventID string `json:"eventId,omitempty"`
+	Message string `json:"message,omitempty"`
+	At      int64  `json:"at"`
+}
+
+// BridgeState is the calendar sync's own record, kept in bridge.json.
+type BridgeState struct {
+	SourceInstanceID string                  `json:"sourceInstanceId"`
+	Results          map[string]bridgeResult `json:"results"`
+	LastSyncAt       string                  `json:"lastSyncAt,omitempty"`
+	LastTryAt        string                  `json:"lastTryAt,omitempty"`
+	LastError        string                  `json:"lastError,omitempty"`
+	Failures         int                     `json:"failures,omitempty"`
+	NextTry          string                  `json:"nextTry,omitempty"`
+	Events           int                     `json:"events"`
+	LastSummary      string                  `json:"lastSummary,omitempty"`
+	RosterSentAt     int64                   `json:"rosterSentAt,omitempty"`
+	SavedAt          int64                   `json:"savedAt,omitempty"` // newest saved-data time already synced
+}
+
+func (a *App) bridgePath() string { return filepath.Join(a.DataDir, "bridge.json") }
+
+func (a *App) LoadBridge() *BridgeState {
+	b := &BridgeState{}
+	if data, err := os.ReadFile(a.bridgePath()); err == nil {
+		_ = json.Unmarshal(data, b)
+	}
+	if b.SourceInstanceID == "" {
+		b.SourceInstanceID = "mab-" + randomText(9)
+	}
+	if b.Results == nil {
+		b.Results = map[string]bridgeResult{}
+	}
+	return b
+}
+
+func (a *App) saveBridge(b *BridgeState) error {
+	data, _ := json.MarshalIndent(b, "", "  ")
+	return saveAtomic(a.bridgePath(), data)
+}
+
+// companionFolders are the game folders with the Mogger Companion add-on.
+func companionFolders(c *Config) []string {
+	var out []string
+	for _, f := range c.WowFolders {
+		if isDir(filepath.Join(f, "Interface", "AddOns", CompanionAddon)) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+func companionSavedFiles(folder string) []string {
+	var out []string
+	accounts, _ := os.ReadDir(filepath.Join(folder, "WTF", "Account"))
+	for _, acct := range accounts {
+		p := filepath.Join(folder, "WTF", "Account", acct.Name(), "SavedVariables", CompanionAddon+".lua")
+		if acct.IsDir() && isFile(p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+var (
+	bridgeIntFields = []string{"startsAt", "duration", "rankIndex", "minLevel", "maxLevel", "capacity", "level", "at", "groupNumber"}
+	bridgeStrFields = []string{"id", "kind", "by", "byName", "guild", "rankName", "eventType", "title", "location", "description",
+		"dungeon", "eventId", "status", "addonVersion", "relayedBy", "role", "op", "key"}
+)
+
+func luaInt(v any) (int64, bool) {
+	f, ok := v.(float64)
+	if !ok || math.IsNaN(f) || math.IsInf(f, 0) {
+		return 0, false
+	}
+	return int64(math.Round(f)), true
+}
+
+// cleanAction keeps the fields ClavAI knows, as the Bridge did.
+func cleanAction(v any) map[string]any {
+	t, ok := v.(map[string]any)
+	if !ok {
+		return nil
+	}
+	if id, ok := t["id"].(string); !ok || id == "" {
+		return nil
+	}
+	out := map[string]any{}
+	for _, k := range bridgeStrFields {
+		if s, ok := t[k].(string); ok {
+			out[k] = s
+		}
+	}
+	for _, k := range bridgeIntFields {
+		if n, ok := luaInt(t[k]); ok {
+			out[k] = n
+		}
+	}
+	switch target := t["target"].(type) {
+	case string:
+		out["target"] = target
+	case float64:
+		if n, ok := luaInt(target); ok {
+			out["target"] = n
+		}
+	}
+	return out
+}
+
+type companionData struct {
+	Actions []map[string]any
+	Roster  map[string]any // newest saved roster, or nil
+	Newest  int64          // newest saved-data file time (Unix seconds)
+	Files   int
+}
+
+func (a *App) readCompanion(folders []string) companionData {
+	var d companionData
+	seen := map[string]bool{}
+	rosterAt := int64(0)
+	for _, folder := range folders {
+		for _, file := range companionSavedFiles(folder) {
+			if fi, err := os.Stat(file); err == nil && fi.ModTime().Unix() > d.Newest {
+				d.Newest = fi.ModTime().Unix()
+			}
+			data, err := os.ReadFile(file)
+			if err != nil {
+				continue
+			}
+			vars, err := ParseSavedVariables(string(data))
+			if err != nil {
+				a.Log("Skipped %s: %v", file, err)
+				continue
+			}
+			d.Files++
+			db, _ := vars["MoggerCompanionDB"].(map[string]any)
+			if db == nil {
+				continue
+			}
+			for _, raw := range luaValues(db["outbox"]) {
+				if act := cleanAction(raw); act != nil && !seen[act["id"].(string)] {
+					seen[act["id"].(string)] = true
+					d.Actions = append(d.Actions, act)
+				}
+			}
+			if r, ok := db["roster"].(map[string]any); ok {
+				if at, ok := luaInt(r["takenAt"]); ok && at > rosterAt {
+					var members []any
+					for _, m := range luaArray(r["members"]) {
+						row, _ := m.(map[string]any)
+						name, _ := row["name"].(string)
+						if name == "" {
+							continue
+						}
+						entry := map[string]any{"name": name}
+						if n, ok := luaInt(row["rankIndex"]); ok {
+							entry["rankIndex"] = n
+						}
+						if s, ok := row["rankName"].(string); ok {
+							entry["rankName"] = s
+						}
+						members = append(members, entry)
+					}
+					if len(members) > 0 {
+						rosterAt = at
+						guild, _ := r["guild"].(string)
+						d.Roster = map[string]any{"takenAt": at, "guild": guild, "members": members}
+					}
+				}
+			}
+		}
+	}
+	sort.Slice(d.Actions, func(i, j int) bool { return d.Actions[i]["id"].(string) < d.Actions[j]["id"].(string) })
+	if len(d.Actions) > maxBridgeActions {
+		d.Actions = d.Actions[:maxBridgeActions]
+	}
+	return d
+}
+
+// bridgeToken is the key the calendar sync uses: the officer key, or else the member key.
+func (a *App) bridgeToken(c *Config) (token string, officer bool) {
+	if !NeedsKey(c) {
+		if t, err := a.token(c); err == nil && t != "" {
+			return t, true
+		}
+	}
+	return a.memberToken(a.LoadMembership()), false
+}
+
+// bridgeStep syncs the calendar when it's due: every minute, or soon after the game saved.
+func (a *App) bridgeStep(c *Config, force bool) {
+	if testAPIURL(c.APIURL) != "" {
+		return
+	}
+	folders := companionFolders(c)
+	if len(folders) == 0 {
+		return
+	}
+	b := a.LoadBridge()
+	data := a.readCompanion(folders)
+	token, officer := a.bridgeToken(c)
+	if token == "" {
+		return
+	}
+	now := a.nowUTC()
+	last, _ := parseTime(b.LastTryAt)
+	saved := data.Newest > b.SavedAt && now.Sub(last) > 5*time.Second
+	if !force && !saved && (now.Sub(last) < BridgeEvery || a.until(b.NextTry)) {
+		return
+	}
+	host, _ := os.Hostname()
+	actions := make([]any, len(data.Actions))
+	for i, act := range data.Actions {
+		actions[i] = act
+	}
+	body := map[string]any{"schemaVersion": 1, "sourceInstanceId": b.SourceInstanceID, "bridgeName": host,
+		"bridgeVersion": AppName + " " + Version, "actions": actions}
+	sendRoster := officer && data.Roster != nil && data.Roster["takenAt"].(int64) > b.RosterSentAt
+	if sendRoster {
+		body["roster"] = data.Roster
+	}
+	payload, _ := toJSON(body)
+	b.LastTryAt = now.Format(time.RFC3339Nano)
+	r := a.post(strings.TrimRight(c.APIURL, "/")+AddonSyncRoute, token, payload)
+	if r.Status != 200 || r.Data == nil || !truthy(r.Data["ok"]) {
+		b.Failures++
+		wait := time.Duration(min(15, b.Failures)) * time.Minute
+		switch r.Status {
+		case 0:
+			b.LastError = "can't reach ClavAI (" + r.Text + ")"
+		case 401:
+			b.LastError = "ClavAI refused this PC's key"
+			if officer {
+				a.authRefused = true
+			} else {
+				// Ask for member access again on the next pass.
+				m := a.LoadMembership()
+				m.TokenProtected, m.NextCheck = "", ""
+				_ = a.saveMembership(m)
+			}
+		case 404:
+			b.LastError = "calendar sync is switched off in ClavAI"
+			wait = time.Hour
+		default:
+			b.LastError = fmt.Sprintf("ClavAI answered %d: %s", r.Status, errorText(r))
+		}
+		b.NextTry = now.Add(wait).Format(time.RFC3339Nano)
+		_ = a.saveBridge(b)
+		if b.Failures == 1 || b.Failures%10 == 0 {
+			a.Log("Calendar sync failed: %s.", b.LastError)
+		}
+		return
+	}
+	b.Failures, b.LastError, b.NextTry = 0, "", ""
+	b.LastSyncAt, b.SavedAt = b.LastTryAt, data.Newest
+	if sendRoster {
+		b.RosterSentAt = data.Roster["takenAt"].(int64)
+	}
+	feed := a.recordResults(b, r.Data, host)
+	written := 0
+	for _, folder := range folders {
+		if err := writeFeed(folder, feed); err != nil {
+			a.Log("Couldn't write the calendar into %s: %v", folder, err)
+		} else {
+			written++
+		}
+	}
+	events := len(asList(r.Data["calendar"]))
+	counts := map[string]int{}
+	for _, v := range asMap(r.Data["results"]) {
+		counts[asString(asMap(v)["status"])]++
+	}
+	var parts []string
+	for _, k := range []string{"created", "recorded", "pending_approval", "waiting", "rejected", "denied", "retry"} {
+		if counts[k] > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", counts[k], strings.ReplaceAll(k, "_", " ")))
+		}
+	}
+	summary := fmt.Sprintf("%d event(s) in the calendar", events)
+	if len(data.Actions) > 0 {
+		summary = fmt.Sprintf("%d action(s) sent (%s), ", len(data.Actions), strings.Join(parts, ", ")) + summary
+	}
+	if len(data.Actions) > 0 || events != b.Events || b.LastSummary == "" {
+		a.Log("Calendar synced: %s. /reload in WoW to see it.", summary)
+	}
+	if sendRoster {
+		a.Log("Sent the guild roster (%d characters) to ClavAI.", len(asList(data.Roster["members"])))
+	}
+	b.Events, b.LastSummary = events, summary
+	_ = a.saveBridge(b)
+}
+
+func asMap(v any) map[string]any {
+	m, _ := v.(map[string]any)
+	return m
+}
+
+// pick copies the keys that have a value, leaving out empty strings and lists (as the Bridge did).
+func pick(src map[string]any, keys ...string) map[string]any {
+	out := map[string]any{}
+	for _, k := range keys {
+		switch v := src[k].(type) {
+		case nil:
+		case string:
+			if v != "" {
+				out[k] = v
+			}
+		case bool:
+			if v {
+				out[k] = v
+			}
+		case []any:
+			if len(v) > 0 {
+				out[k] = v
+			}
+		default:
+			out[k] = v
+		}
+	}
+	return out
+}
+
+// recordResults keeps ClavAI's answers for a week (the add-on clears its outbox from them)
+// and builds the feed the add-on reads.
+func (a *App) recordResults(b *BridgeState, resp map[string]any, host string) map[string]any {
+	now := a.nowUTC().Unix()
+	for id, v := range asMap(resp["results"]) {
+		r := asMap(v)
+		b.Results[id] = bridgeResult{Status: asString(r["status"]), EventID: asString(r["eventId"]), Message: asString(r["message"]), At: now}
+	}
+	results := map[string]any{}
+	for id, r := range b.Results {
+		if now-r.At > int64(bridgeKeepResults.Seconds()) {
+			delete(b.Results, id)
+			continue
+		}
+		results[id] = pick(map[string]any{"status": r.Status, "eventId": r.EventID, "message": r.Message}, "status", "eventId", "message")
+	}
+	var events []any
+	for _, v := range asList(resp["calendar"]) {
+		events = append(events, pick(asMap(v), "id", "type", "title", "subtitle", "description", "location", "startsAt", "duration",
+			"status", "creator", "going", "interested", "inGoing", "inInterested", "minLevel", "maxLevel", "groups", "capacity",
+			"signups", "pendingApproval", "source", "creatorKey", "goingUids", "interestedUids", "groupList", "signupList"))
+	}
+	generated := resp["generatedAt"]
+	if generated == nil {
+		generated = now
+	}
+	timezone := asString(resp["timezone"])
+	if timezone == "" {
+		timezone = "America/Chicago"
+	}
+	feed := map[string]any{
+		"generatedAt": generated, "fetchedAt": now, "bridge": host, "bridgeVersion": AppName + " " + Version,
+		"timezone": timezone, "events": events, "results": results,
+	}
+	if events == nil {
+		feed["events"] = []any{}
+	}
+	for k, v := range pick(resp, "latestAddonVersion", "addonDownloadUrl", "officerMaxRank") {
+		feed[k] = v
+	}
+	if p := asMap(resp["policy"]); p != nil {
+		var blocked []any
+		for _, c := range asList(p["blockedCharacters"]) {
+			blocked = append(blocked, pick(asMap(c), "key", "name", "by"))
+		}
+		ranks := asList(p["blockedRanks"])
+		if blocked == nil {
+			blocked = []any{}
+		}
+		if ranks == nil {
+			ranks = []any{}
+		}
+		feed["policy"] = map[string]any{"blockedCharacters": blocked, "blockedRanks": ranks}
+	}
+	if l := asMap(resp["links"]); l != nil {
+		feed["links"] = l
+	}
+	return feed
+}
+
+func writeFeed(folder string, feed map[string]any) error {
+	file := filepath.Join(folder, "Interface", "AddOns", CompanionAddon, "ClavAIFeed.lua")
+	text := "-- Written by " + AppName + " " + Version + " at " + time.Now().UTC().Format(time.RFC3339) + ".\n" +
+		"-- Do not edit; it is replaced on every sync.\nMoggerCompanion_ClavAIFeed = " + ToLua(feed) + "\n"
+	return saveAtomic(file, []byte(text))
+}
+
+// CalendarLine says where the calendar sync stands, for the status window.
+func (a *App) CalendarLine(c *Config) string {
+	if c == nil || len(companionFolders(c)) == 0 {
+		return "Mogger Companion isn't installed"
+	}
+	b := a.LoadBridge()
+	if token, _ := a.bridgeToken(c); token == "" {
+		return "Starts once this PC has access"
+	}
+	switch {
+	case b.LastError != "" && b.LastSyncAt == "":
+		return "Not synced yet: " + b.LastError
+	case b.LastError != "":
+		return "Last synced " + localTime(b.LastSyncAt) + ". Now: " + b.LastError
+	case b.LastSyncAt != "":
+		return "Synced " + localTime(b.LastSyncAt) + ", " + strconv.Itoa(b.Events) + " event(s)"
+	}
+	return "Syncing soon"
+}

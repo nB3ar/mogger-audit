@@ -47,6 +47,9 @@ func startClavAI(t *testing.T) *clavai {
 		"GUILD_BANK_DATA_PATH="+filepath.Join(data, "guild-bank.json"),
 		"GUILD_BANK_INVENTORY_DATA_PATH="+filepath.Join(data, "guild-bank-inventory.json"),
 		"COMPANION_DEVICES_PATH="+filepath.Join(data, "companion-devices.json"),
+		"COMPANION_MEMBERS_PATH="+filepath.Join(data, "companion-members.json"),
+		"ADDON_BRIDGE_ENABLED=true", "ADDON_BRIDGE_DATA_PATH="+filepath.Join(data, "addon-bridge.json"),
+		"GUILD_EVENTS_DATA_PATH="+filepath.Join(data, "guild-events.json"), "DUNGEON_DATA_PATH="+filepath.Join(data, "dungeon.json"),
 	)
 	stdout, _ := cmd.StdoutPipe()
 	logs, _ := os.Create(filepath.Join(data, "clavai.log"))
@@ -91,6 +94,15 @@ type clavaiState struct {
 	Events           []string `json:"events"`
 	Snapshots        int      `json:"snapshots"`
 	BankTransactions int      `json:"bankTransactions"`
+	Members          []struct {
+		Status     string   `json:"status"`
+		Characters []string `json:"characters"`
+	} `json:"members"`
+	Roster       int `json:"roster"`
+	AddonActions map[string]struct {
+		Status    string `json:"status"`
+		RankIndex *int   `json:"rankIndex"`
+	} `json:"addonActions"`
 }
 
 func (c *clavai) state(t *testing.T) clavaiState {
@@ -226,8 +238,8 @@ func TestEndToEndWithClavAI(t *testing.T) {
 	}
 }
 
-// An officer whose WoW isn't anywhere the companion looks: it asks to join with nothing
-// to show, the officer adds the folder in Settings, and the card in Discord fills in.
+// An officer whose WoW isn't anywhere the companion looks: they ask for officer access with
+// nothing to show, add the folder in Settings, and the card in Discord fills in.
 func TestEndToEndCardFillsInAfterFolderAdded(t *testing.T) {
 	cl := startClavAI(t)
 	forever := filepath.Join(t.TempDir(), "Battle.net", "World of Warcraft", "_forever_")
@@ -248,6 +260,14 @@ func TestEndToEndCardFillsInAfterFolderAdded(t *testing.T) {
 	if _, err := a.Pass(false); err != nil {
 		t.Fatal(err)
 	}
+	if s := cl.state(t); len(s.Devices) != 0 {
+		t.Fatalf("with no officer add-on found, a PC doesn't ask for officer access: %+v", s)
+	}
+	// The officer asks for officer access from the tray menu before the folder is found.
+	if err := a.RequestOfficerAccess(); err != nil {
+		t.Fatal(err)
+	}
+	a.Pass(true)
 	if s := cl.state(t); len(s.Devices) != 1 || len(s.Devices[0].Characters) != 0 {
 		t.Fatalf("first ask should have nothing to show: %+v", s)
 	}
@@ -271,5 +291,204 @@ func TestEndToEndCardFillsInAfterFolderAdded(t *testing.T) {
 	a.Pass(true)
 	if s := cl.state(t); strings.Join(s.Devices[0].Characters, ",") != "Thrall-Stormrage,Varian-Stormrage" || s.Devices[0].Status != "approved" {
 		t.Fatalf("after approval: %+v", s.Devices[0])
+	}
+}
+
+const officerCompanionSaved = `
+MoggerCompanionDB = {
+	["outbox"] = {},
+	["roster"] = {
+		["takenAt"] = %d,
+		["guild"] = "Mogger",
+		["members"] = {
+			{ ["name"] = "Thrall-Stormrage", ["rankIndex"] = 0, ["rankName"] = "Guild Master" },
+			{ ["name"] = "Varian-Stormrage", ["rankIndex"] = 5, ["rankName"] = "Member" },
+		},
+	},
+}
+`
+
+const memberCompanionSaved = `
+MoggerCompanionDB = {
+	["myRsvp"] = {},
+	["outbox"] = {
+		["Varian-1-aaaa"] = {
+			["id"] = "Varian-1-aaaa", ["kind"] = "create", ["by"] = "Varian-Stormrage", ["byName"] = "Varian",
+			["guild"] = "Mogger", ["rankIndex"] = 0, ["eventType"] = "guild", ["title"] = "Deadmines \"Fun\" Run",
+			["startsAt"] = %d, ["duration"] = 90, ["location"] = "Westfall", ["at"] = 1,
+		},
+		["Thrall-2-bbbb"] = {
+			["id"] = "Thrall-2-bbbb", ["kind"] = "create", ["by"] = "Thrall-Stormrage", ["guild"] = "Mogger",
+			["rankIndex"] = 0, ["eventType"] = "guild", ["title"] = "Relayed Raid", ["startsAt"] = %d, ["duration"] = 60,
+			["relayedBy"] = "Varian-Stormrage",
+		},
+	},
+}
+`
+
+func companionFolder(t *testing.T, chars ...string) string {
+	t.Helper()
+	game := filepath.Join(t.TempDir(), "World of Warcraft", "_forever_")
+	dirs := []string{filepath.Join(game, "Interface", "AddOns", CompanionAddon), filepath.Join(game, "WTF", "Account", "ACCT", "SavedVariables")}
+	for _, c := range chars {
+		dirs = append(dirs, filepath.Join(game, "WTF", "Account", "ACCT", "Stormrage", c))
+	}
+	for _, d := range dirs {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(t, filepath.Join(game, "Interface", "AddOns", CompanionAddon, "ClavAIFeed.lua"), "MoggerCompanion_ClavAIFeed = nil\n")
+	return game
+}
+
+// Two PCs: an officer's (Mogger Bank OS and Mogger Companion), approved in Discord, which
+// sends the roster; and a member's (Mogger Companion only), which gets its key with no
+// approval and syncs the calendar with the limits of a member key.
+func TestEndToEndOfficerAndMemberKeys(t *testing.T) {
+	cl := startClavAI(t)
+	oldURL := DefaultAPIURL
+	DefaultAPIURL = cl.api
+	defer func() { DefaultAPIURL = oldURL }()
+	t.Setenv("MOGGER_AUDIT_TOKEN", "")
+	now := time.Now().Unix()
+
+	// The officer's PC.
+	og := companionFolder(t, "Thrall")
+	if err := os.MkdirAll(bankAddonDir(og), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(og, "WTF", "Account", "ACCT", "SavedVariables", "MoggerBankOS.lua"), bankSaved)
+	write(t, filepath.Join(og, "WTF", "Account", "ACCT", "SavedVariables", "MoggerCompanion.lua"), fmt.Sprintf(officerCompanionSaved, now-60))
+	officer := NewApp(filepath.Join(t.TempDir(), "officer"))
+	officer.FindWowFolders = func() []string { return []string{og} }
+	officer.Pass(false)
+	if s := cl.state(t); len(s.Devices) != 1 || s.Devices[0].Status != "pending" || len(s.Members) != 1 {
+		t.Fatalf("the officer's PC asks to join (and gets member access meanwhile): %+v", s)
+	}
+	if s := cl.state(t); s.Members[0].Status != "waiting" {
+		t.Fatalf("no roster yet, so no member key: %+v", s.Members)
+	}
+	cl.do(t, "approve")
+	officer.Pass(true)
+	if s := cl.state(t); s.Roster != 2 {
+		t.Fatalf("the approved officer's PC sends the roster: %+v", s)
+	}
+	if b := officer.LoadBridge(); b.LastSyncAt == "" || b.RosterSentAt != now-60 {
+		t.Fatalf("officer bridge: %+v", b)
+	}
+
+	// The member's PC: no approval needed.
+	mg := companionFolder(t, "Varian")
+	write(t, filepath.Join(mg, "WTF", "Account", "ACCT", "SavedVariables", "MoggerCompanion.lua"), fmt.Sprintf(memberCompanionSaved, now+86400, now+90000))
+	member := NewApp(filepath.Join(t.TempDir(), "member"))
+	member.FindWowFolders = func() []string { return []string{mg} }
+	c, _, err := member.EnsureConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if member.IsOfficerPC(c) {
+		t.Fatal("a PC with only Mogger Companion is a member PC")
+	}
+	member.Pass(false)
+	if m := member.LoadMembership(); m.Status != "active" || m.TokenProtected == "" || strings.Join(m.Characters, ",") != "Varian-Stormrage" {
+		t.Fatalf("member access: %+v", m)
+	}
+	s := cl.state(t)
+	if len(s.Devices) != 1 {
+		t.Fatalf("no join card for a member PC: %+v", s.Devices)
+	}
+	own, other := s.AddonActions["Varian-1-aaaa"], s.AddonActions["Thrall-2-bbbb"]
+	if own.Status != "pending_approval" || own.RankIndex == nil || *own.RankIndex != 5 {
+		t.Fatalf("a member's event waits for approval, with the rank from the roster: %+v", own)
+	}
+	if other.Status != "" {
+		t.Fatalf("someone else's relayed action is left for an officer's PC: %+v", other)
+	}
+
+	// The feed the game reads.
+	data, err := os.ReadFile(filepath.Join(mg, "Interface", "AddOns", CompanionAddon, "ClavAIFeed.lua"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	vars, err := ParseSavedVariables(string(data))
+	if err != nil {
+		t.Fatalf("feed isn't valid Lua: %v\n%s", err, data)
+	}
+	if out := os.Getenv("FEED_COPY"); out != "" {
+		_ = os.WriteFile(out, data, 0o644)
+	}
+	feed := asMap(vars["MoggerCompanion_ClavAIFeed"])
+	results := asMap(feed["results"])
+	if asString(asMap(results["Varian-1-aaaa"])["status"]) != "pending_approval" || asString(asMap(results["Thrall-2-bbbb"])["status"]) != "waiting" {
+		t.Fatalf("feed results: %v", results)
+	}
+	found := false
+	for _, e := range luaArray(feed["events"]) {
+		if asString(asMap(e)["title"]) == `Deadmines "Fun" Run` && asMap(e)["pendingApproval"] == true {
+			found = true
+		}
+	}
+	if !found || feed["fetchedAt"] == nil {
+		t.Fatalf("feed events: %s", data)
+	}
+	if v := member.View(c, nil); v.Headline != "Calendar connected" {
+		t.Fatalf("member view: %+v", v)
+	}
+
+	// A member PC never sends the roster, and audit uploads stay with officers.
+	if b := member.LoadBridge(); b.RosterSentAt != 0 {
+		t.Fatalf("member sent a roster: %+v", b)
+	}
+}
+
+// WoW Forever names: the game signs actions "Varian-Forever", the roster says
+// "Varian-Wrynn". Mogger Companion 1.1.2 saves both, and the member key works.
+func TestEndToEndForeverNames(t *testing.T) {
+	cl := startClavAI(t)
+	oldURL := DefaultAPIURL
+	DefaultAPIURL = cl.api
+	defer func() { DefaultAPIURL = oldURL }()
+	t.Setenv("MOGGER_AUDIT_TOKEN", "")
+	now := time.Now().Unix()
+
+	og := companionFolder(t, "Thrall")
+	if err := os.MkdirAll(bankAddonDir(og), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(og, "WTF", "Account", "ACCT", "SavedVariables", "MoggerBankOS.lua"), bankSaved)
+	write(t, filepath.Join(og, "WTF", "Account", "ACCT", "SavedVariables", "MoggerCompanion.lua"),
+		strings.Replace(fmt.Sprintf(officerCompanionSaved, now-60), "Varian-Stormrage", "Varian-Wrynn", 1))
+	officer := NewApp(filepath.Join(t.TempDir(), "officer"))
+	officer.FindWowFolders = func() []string { return []string{og} }
+	officer.Pass(false)
+	cl.do(t, "approve")
+	officer.Pass(true)
+
+	mg := companionFolder(t, "Varian")
+	write(t, filepath.Join(mg, "WTF", "Account", "ACCT", "SavedVariables", "MoggerCompanion.lua"), fmt.Sprintf(`
+MoggerCompanionDB = {
+	["characters"] = {
+		["Varian-Forever"] = { ["key"] = "Varian-Forever", ["roster"] = "Varian-Wrynn", ["display"] = "Varian Wrynn", ["at"] = 1 },
+	},
+	["outbox"] = {
+		["Varian-1-aaaa"] = { ["id"] = "Varian-1-aaaa", ["kind"] = "create", ["by"] = "Varian-Forever", ["guild"] = "Mogger",
+			["rankIndex"] = 0, ["eventType"] = "guild", ["title"] = "Forever Night", ["startsAt"] = %d, ["duration"] = 60 },
+	},
+}
+`, now+86400))
+	member := NewApp(filepath.Join(t.TempDir(), "member"))
+	member.FindWowFolders = func() []string { return []string{mg} }
+	c, _, _ := member.EnsureConfig()
+	if g := characterGroups(c); len(g) != 1 || strings.Join(g[0], ",") != "Varian-Wrynn,Varian-Forever" {
+		t.Fatalf("names from the add-on, not the folder: %v", g)
+	}
+	member.Pass(false)
+	if m := member.LoadMembership(); m.Status != "active" || strings.Join(m.Characters, ",") != "Varian-Wrynn" {
+		t.Fatalf("member access: %+v", m)
+	}
+	a := cl.state(t).AddonActions["Varian-1-aaaa"]
+	if a.Status != "pending_approval" || a.RankIndex == nil || *a.RankIndex != 5 {
+		t.Fatalf("action signed with the name-realm form: %+v", a)
 	}
 }
