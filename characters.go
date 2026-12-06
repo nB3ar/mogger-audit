@@ -65,7 +65,10 @@ func readNames(file string) svCached {
 			for _, k := range keys {
 				e := asMap(chars[k])
 				known++
-				if in, has := e["inMogger"].(bool); has && !in {
+				// Only add-on 1.1.9 and later mark a real departure (leftConfirmed). Earlier
+				// versions wrote inMogger = false at every logout, because the game drops guild
+				// info while logging out; that is ignored.
+				if in, has := e["inMogger"].(bool); has && !in && e["leftConfirmed"] == true {
 					left++
 					covered[nameKey(k)] = true
 					continue

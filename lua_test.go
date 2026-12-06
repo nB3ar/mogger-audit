@@ -117,13 +117,19 @@ func TestLeftGuildStopsEverything(t *testing.T) {
 	}
 	write(`MoggerCompanionDB = { ["characters"] = {
 		["Rhea-Forever"] = { ["key"] = "Rhea-Forever", ["roster"] = "Rhea-Stonebrook", ["inMogger"] = true },
-		["Alt-Forever"] = { ["key"] = "Alt-Forever", ["inMogger"] = false } } }`)
+		["Alt-Forever"] = { ["key"] = "Alt-Forever", ["inMogger"] = false, ["leftConfirmed"] = true } } }`)
 	if LeftGuild(c) || len(characterGroups(c)) != 1 || characterGroups(c)[0][0] != "Rhea-Stonebrook" {
 		t.Fatalf("one left, one still in: left=%v groups=%v", LeftGuild(c), characterGroups(c))
 	}
 	write(`MoggerCompanionDB = { ["characters"] = {
 		["Rhea-Forever"] = { ["key"] = "Rhea-Forever", ["roster"] = "Rhea-Stonebrook", ["inMogger"] = false, ["leftAt"] = 5 },
 		["Alt-Forever"] = { ["key"] = "Alt-Forever", ["inMogger"] = false } } }`)
+	if LeftGuild(c) || len(characterGroups(c)) != 2 {
+		t.Fatal("add-on 1.1.3-1.1.8 wrote inMogger = false at every logout; without leftConfirmed it's ignored")
+	}
+	write(`MoggerCompanionDB = { ["characters"] = {
+		["Rhea-Forever"] = { ["key"] = "Rhea-Forever", ["roster"] = "Rhea-Stonebrook", ["inMogger"] = false, ["leftAt"] = 5, ["leftConfirmed"] = true },
+		["Alt-Forever"] = { ["key"] = "Alt-Forever", ["inMogger"] = false, ["leftConfirmed"] = true } } }`)
 	if !LeftGuild(c) {
 		t.Fatal("all left")
 	}
