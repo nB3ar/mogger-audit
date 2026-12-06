@@ -38,7 +38,7 @@ const (
 // Set at build time by the release workflow (-ldflags -X). A local build keeps the
 // version below and has no update source, so it never updates itself.
 var (
-	Version         = "2.6.3"
+	Version         = "2.6.4"
 	UpdateRepo      = "" // "owner/repo" on GitHub
 	UpdatePublicKey = "" // the release signing key's public half
 )
@@ -57,6 +57,9 @@ type App struct {
 	Unprotect func(string) (string, error)
 	// FindWowFolders finds game folders with a Mogger addon (Windows only).
 	FindWowFolders func() []string
+	// GameRunning reports whether WoW is open (Windows only). While it is, the add-on's
+	// saved data is from the last /reload or logout, not the character being played.
+	GameRunning func() bool
 
 	lastScan    time.Time
 	authRefused bool // ClavAI refused the key during this pass

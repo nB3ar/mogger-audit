@@ -86,6 +86,7 @@ func main() {
 
 	a := NewApp(dataDir())
 	a.Protect, a.Unprotect, a.FindWowFolders = protectToken, unprotectToken, findWowFolders
+	a.GameRunning = wowRunning
 
 	if !claimSingleInstance() {
 		// Already running: ask that copy to show its status, and leave.

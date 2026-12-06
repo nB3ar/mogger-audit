@@ -21,6 +21,8 @@ const (
 	_ = uint(16 - unsafe.Sizeof(DATA_BLOB{}))
 	_ = uint(unsafe.Sizeof(PAINTSTRUCT{}) - 72)
 	_ = uint(72 - unsafe.Sizeof(PAINTSTRUCT{}))
+	_ = uint(unsafe.Sizeof(processEntry32{}) - 568)
+	_ = uint(568 - unsafe.Sizeof(processEntry32{}))
 	_ = uint(unsafe.Sizeof(MEASUREITEMSTRUCT{}) - 32)
 	_ = uint(32 - unsafe.Sizeof(MEASUREITEMSTRUCT{}))
 	_ = uint(unsafe.Sizeof(DRAWITEMSTRUCT{}) - 64)

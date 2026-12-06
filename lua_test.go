@@ -216,9 +216,17 @@ func TestCharacterStatusesAndAlts(t *testing.T) {
 	if LeftGuild(c) {
 		t.Fatal("Triss is still in Mogger")
 	}
+	a := NewApp(t.TempDir())
 	v := StatusView{Headline: "All synced", Tone: "ok"}
-	noteLastPlayed(c, &v)
+	a.noteLastPlayed(c, &v)
 	if v.Headline != "Last played outside Mogger" || !strings.Contains(v.Message, "Zed, who is in no guild") {
 		t.Fatalf("view: %+v", v)
+	}
+	// While WoW is open the saved data is from the last /reload or logout: say nothing.
+	a.GameRunning = func() bool { return true }
+	v = StatusView{Headline: "All synced", Tone: "ok"}
+	a.noteLastPlayed(c, &v)
+	if v.Headline != "All synced" {
+		t.Fatalf("while playing: %+v", v)
 	}
 }

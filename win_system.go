@@ -353,3 +353,45 @@ func releaseSingleInstance() {
 		instanceMutex = 0
 	}
 }
+
+// ---------------------------------------------------------------------------
+// Is World of Warcraft running?
+// ---------------------------------------------------------------------------
+
+var (
+	pCreateToolhelp32Snapshot = kernel32.NewProc("CreateToolhelp32Snapshot")
+	pProcess32FirstW          = kernel32.NewProc("Process32FirstW")
+	pProcess32NextW           = kernel32.NewProc("Process32NextW")
+)
+
+type processEntry32 struct {
+	Size            uint32
+	Usage           uint32
+	ProcessID       uint32
+	DefaultHeapID   uintptr
+	ModuleID        uint32
+	Threads         uint32
+	ParentProcessID uint32
+	PriClassBase    int32
+	Flags           uint32
+	ExeFile         [260]uint16
+}
+
+// wowRunning reports whether a WoW game client (Wow.exe, WowClassic.exe and the like) runs.
+func wowRunning() bool {
+	const th32csSnapProcess = 0x2
+	snap, _, _ := pCreateToolhelp32Snapshot.Call(th32csSnapProcess, 0)
+	if snap == 0 || snap == ^uintptr(0) {
+		return false
+	}
+	defer pCloseHandle.Call(snap)
+	var e processEntry32
+	e.Size = uint32(unsafe.Sizeof(e))
+	for ok, _, _ := pProcess32FirstW.Call(snap, uintptr(unsafe.Pointer(&e))); ok != 0; ok, _, _ = pProcess32NextW.Call(snap, uintptr(unsafe.Pointer(&e))) {
+		name := strings.ToLower(syscall.UTF16ToString(e.ExeFile[:]))
+		if strings.HasPrefix(name, "wow") && strings.HasSuffix(name, ".exe") {
+			return true
+		}
+	}
+	return false
+}

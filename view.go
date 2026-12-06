@@ -149,7 +149,7 @@ func (a *App) View(c *Config, st *State) StatusView {
 		access = "Officer · " + strings.ToLower(head[:1]) + head[1:]
 	}
 	v.Footer = a.footer(c, access)
-	noteLastPlayed(c, &v)
+	a.noteLastPlayed(c, &v)
 	return v
 }
 
@@ -286,7 +286,7 @@ func (a *App) memberView(c *Config) StatusView {
 		access = "Member · " + strings.ToLower(head[:1]) + head[1:]
 	}
 	v.Footer = a.footer(c, access)
-	noteLastPlayed(c, &v)
+	a.noteLastPlayed(c, &v)
 	return v
 }
 
@@ -315,9 +315,11 @@ func (a *App) footer(c *Config, access string) [][2]string {
 }
 
 // noteLastPlayed says so when the character played last isn't in Mogger: nothing from it syncs.
-func noteLastPlayed(c *Config, v *StatusView) {
+// WoW only writes add-on data at /reload and logout, so while the game is open this would
+// be about the character played before; it waits until WoW closes or saves.
+func (a *App) noteLastPlayed(c *Config, v *StatusView) {
 	s, ok := lastPlayedOutside(c)
-	if !ok || v.Headline != "All synced" {
+	if !ok || v.Headline != "All synced" || (a.GameRunning != nil && a.GameRunning()) {
 		return
 	}
 	v.Headline, v.Tone = "Last played outside Mogger", "wait"
