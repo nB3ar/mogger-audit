@@ -540,7 +540,7 @@ func TestStatusText(t *testing.T) {
 	st, _ := fx.app.Pass(false)
 	c, _ := fx.app.LoadConfig()
 	s := fx.app.StatusText(c, st)
-	for _, want := range []string{"Waiting to upload: 0 audit events", "Confirmed (kept 120 days): 3 events, 2 member counts, 2 days of chat totals, 3 bank transactions, 1 inventory snapshots", "Last upload: "} {
+	for _, want := range []string{"Waiting to sync: 0 audit events", "Confirmed (kept 120 days): 3 events, 2 member counts, 2 days of chat totals, 3 bank transactions, 1 inventory snapshots", "Last sync: "} {
 		if !strings.Contains(s, want) {
 			t.Errorf("status lacks %q:\n%s", want, s)
 		}
@@ -550,11 +550,11 @@ func TestStatusText(t *testing.T) {
 func TestViewWordsForEachStage(t *testing.T) {
 	fx := setup(t)
 	c, _ := fx.app.LoadConfig()
-	if v := fx.app.View(c, nil); v.Headline != "Uploading" && v.Headline != "All uploaded" {
+	if v := fx.app.View(c, nil); v.Headline != "Syncing" && v.Headline != "All synced" {
 		t.Fatalf("with a token: %+v", v)
 	}
 	st, _ := fx.app.Pass(false)
-	if v := fx.app.View(c, st); v.Headline != "All uploaded" || v.Tone != "ok" {
+	if v := fx.app.View(c, st); v.Headline != "All synced" || v.Tone != "ok" {
 		t.Fatalf("after upload: %+v", v)
 	}
 	t.Setenv("MOGGER_AUDIT_TOKEN", "")
@@ -601,5 +601,44 @@ func TestResolveFolderFromAnyPick(t *testing.T) {
 	}
 	if got := ResolveFolder(filepath.Join(root, "_retail_")); len(got) != 0 {
 		t.Errorf("a game folder without a Mogger addon was accepted: %v", got)
+	}
+}
+
+func TestViewRowsSayWhatSyncs(t *testing.T) {
+	fx := setup(t)
+	st, _ := fx.app.Pass(false)
+	c, _ := fx.app.LoadConfig()
+	v := fx.app.View(c, st)
+	var names []string
+	for _, r := range v.Rows {
+		names = append(names, r.Name)
+	}
+	if strings.Join(names, ",") != "Guild calendar,Guild records,Guild bank" || !v.Officer || v.Subtitle != SubtitleOfficer {
+		t.Fatalf("officer rows: %v %+v", names, v)
+	}
+	if v.Rows[1].Value[:10] != "All synced" || v.Footer[0][0] != "This PC" {
+		t.Fatalf("records row: %+v footer %v", v.Rows[1], v.Footer)
+	}
+	// Chat totals this ClavAI doesn't take are kept, and don't keep the headline at "Syncing".
+	st.Outbox["chatday|x"] = &OutboxItem{Kind: "chatday", ChatDay: &ChatDay{Date: "2026-12-01", Messages: 4}}
+	st.LastChatNote = "ClavAI does not store daily chat totals yet."
+	v = fx.app.View(c, st)
+	last := v.Rows[len(v.Rows)-1]
+	if v.Headline != "All synced" || last.Name != "Chat totals" || last.Value != "1 day kept on this PC" || last.Tone != "wait" {
+		t.Fatalf("held chat: %s / %+v", v.Headline, last)
+	}
+}
+
+func TestFriendlyTime(t *testing.T) {
+	now := time.Date(2026, 12, 5, 20, 0, 0, 0, time.Local)
+	for in, want := range map[string]string{
+		now.Add(-time.Hour).UTC().Format(time.RFC3339):      "today 7:00 PM",
+		now.Add(-24 * time.Hour).UTC().Format(time.RFC3339): "yesterday 8:00 PM",
+		now.Add(-72 * time.Hour).UTC().Format(time.RFC3339): "Dec 2, 8:00 PM",
+		"": "never",
+	} {
+		if got := friendlyTime(in, now); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
 	}
 }

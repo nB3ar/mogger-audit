@@ -49,7 +49,7 @@ func (f FolderCheck) Status() (tone, text string) {
 		if len(f.Misplaced) > 0 {
 			return "problem", f.Misplaced[0]
 		}
-		return "wait", "World of Warcraft found, but no Mogger addon yet. Uploads start once one is installed."
+		return "wait", "World of Warcraft found, but no Mogger addon yet. Syncing starts once one is installed."
 	}
 	if len(have) > 2 {
 		have = []string{strings.Join(have[:len(have)-1], ", "), have[len(have)-1]}

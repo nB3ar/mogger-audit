@@ -56,6 +56,7 @@ type BridgeState struct {
 	LastSummary      string                  `json:"lastSummary,omitempty"`
 	RosterSentAt     int64                   `json:"rosterSentAt,omitempty"`
 	SavedAt          int64                   `json:"savedAt,omitempty"` // newest saved-data time already synced
+	Outbox           map[string]int          `json:"outbox,omitempty"`  // statuses of the actions waiting in the add-on, at the last sync
 }
 
 func (a *App) bridgePath() string { return filepath.Join(a.DataDir, "bridge.json") }
@@ -306,6 +307,14 @@ func (a *App) bridgeStep(c *Config, force bool) {
 		}
 	}
 	events := len(asList(r.Data["calendar"]))
+	b.Outbox = map[string]int{}
+	for _, act := range data.Actions {
+		st := asString(asMap(asMap(r.Data["results"])[act["id"].(string)])["status"])
+		if st == "" {
+			st = "sent"
+		}
+		b.Outbox[st]++
+	}
 	counts := map[string]int{}
 	for _, v := range asMap(r.Data["results"]) {
 		counts[asString(asMap(v)["status"])]++

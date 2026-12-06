@@ -1,4 +1,6 @@
-# Mogger Audit Companion 2.4.1
+# Mogger Companion 2.5.0
+
+(Formerly Mogger Audit. The program file is still `MoggerAudit.exe` and the repository `mogger-audit`, so existing installs and automatic updates carry on.)
 
 Connects the Mogger add-ons to ClavAI and Discord:
 
@@ -41,12 +43,12 @@ On its own, it:
 
 ## The tray icon
 
-Click the crest by the clock for the status window: where your PC stands, what's waiting, and the last upload. Right-click it for:
+Click the crest by the clock for the status window. It says in plain words what it syncs (the guild calendar, your events and RSVPs, and for officers the guild records and bank), where each stands, and what to do if anything needs you. Right-click it for:
 
-- **Status...**, **Upload now** (members: **Sync calendar now**)
+- **Status...**, **Sync now**
 - **Request officer access...**: members' PCs only. Asks an administrator in Discord; calendar access keeps working meanwhile.
 - **Ask to join again**: only shown after a request was declined or access removed
-- **Upload an export file...**: the manual fallback. Type `/mms audit export` in game, save the text as a `.json` file, and choose it.
+- **Sync an MMS export file...** (officers): the manual fallback. Type `/mms audit export` in game, save the text as a `.json` file, and choose it.
 - **Retry rejected**: send records ClavAI refused again, after your admin fixes the cause.
 - **Check for updates**, **Install updates automatically** (on by default)
 - **Open log**, **Settings...**, **Start with Windows**, **Uninstall...**, **Quit**

@@ -387,7 +387,7 @@ func (f *setupForm) submit() {
 	}
 	switch {
 	case len(paths) == 0:
-		if messageBox(f.hwnd, "No WoW folders are listed, so nothing will be uploaded until one is found.\n\nSave anyway?", AppName, MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2) != IDYES {
+		if messageBox(f.hwnd, "No WoW folders are listed, so nothing will sync until one is found.\n\nSave anyway?", AppName, MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2) != IDYES {
 			return
 		}
 	case len(notWoW) > 0:

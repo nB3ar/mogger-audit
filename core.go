@@ -23,7 +23,7 @@ import (
 )
 
 const (
-	AppName        = "Mogger Audit"
+	AppName        = "Mogger Companion" // shown to people; AppID and the file names stay MoggerAudit so installs and updates carry on
 	AppID          = "MoggerAudit"
 	Route          = "/api/v1/guild-audit/events"
 	BankRoute      = "/api/v1/guild-bank/transactions"
@@ -38,7 +38,7 @@ const (
 // Set at build time by the release workflow (-ldflags -X). A local build keeps the
 // version below and has no update source, so it never updates itself.
 var (
-	Version         = "2.4.1"
+	Version         = "2.5.0"
 	UpdateRepo      = "" // "owner/repo" on GitHub
 	UpdatePublicKey = "" // the release signing key's public half
 )

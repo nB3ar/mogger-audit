@@ -432,7 +432,7 @@ func TestEndToEndOfficerAndMemberKeys(t *testing.T) {
 	if !found || feed["fetchedAt"] == nil {
 		t.Fatalf("feed events: %s", data)
 	}
-	if v := member.View(c, nil); v.Headline != "Calendar connected" {
+	if v := member.View(c, nil); v.Headline != "All synced" {
 		t.Fatalf("member view: %+v", v)
 	}
 

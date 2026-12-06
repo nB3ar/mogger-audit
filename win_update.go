@@ -165,7 +165,7 @@ func (t *trayApp) afterUpdate() bool {
 
 func (t *trayApp) announceUpdate() {
 	info := t.app.LoadUpdateInfo()
-	text := "Mogger Audit updated itself"
+	text := AppName + " updated itself"
 	if info.From != "" {
 		text += " from " + info.From
 	}

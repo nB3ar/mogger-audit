@@ -174,8 +174,8 @@ func setAutostartIfOn(exe string) error {
 
 // firstRun shows setup, installs, and turns on starting with Windows.
 func firstRun(a *App) bool {
-	messageBox(0, "Welcome to "+AppName+".\n\nIt uploads guild audit events from Mogger Management System, and the Bank OS ledger, to ClavAI. "+
-		"You need the ClavAI audit address and an API token from your ClavAI admin.", AppName, MB_ICONINFORMATION)
+	messageBox(0, "Welcome to "+AppName+".\n\nIt keeps the Mogger guild calendar in WoW in sync with Discord, and for officers also syncs "+
+		"Mogger Management System and Mogger Bank OS data to ClavAI. You need the ClavAI address from your ClavAI admin.", AppName, MB_ICONINFORMATION)
 	return applySettings(a, 0, nil)
 }
 
@@ -229,11 +229,11 @@ func applySettings(a *App, owner uintptr, old *Config) bool {
 			a.Log("Couldn't set it to start with Windows: %v", err)
 		}
 		if oldScriptInstalled() && messageBox(owner, "The older script version of the Mogger Audit Companion also starts with Windows on this PC. "+
-			"Running both uploads everything twice. ClavAI ignores the copies, but it is noise.\n\nTurn the script version off?", AppName, MB_YESNO|MB_ICONQUESTION) == IDYES {
+			"Running both sends everything twice. ClavAI ignores the copies, but it is noise.\n\nTurn the script version off?", AppName, MB_YESNO|MB_ICONQUESTION) == IDYES {
 			stopOldScript()
 			a.Log("Turned off the script version's startup shortcut.")
 		}
-		msg += "\n\n" + AppName + " now runs by the clock and starts with Windows. It uploads after you log out of WoW or type /reload."
+		msg += "\n\n" + AppName + " now runs by the clock and starts with Windows. It syncs after you log out of WoW or type /reload."
 	}
 	messageBox(owner, msg, AppName, MB_ICONINFORMATION)
 	return true
@@ -390,14 +390,14 @@ func (t *trayApp) showMenu() {
 		ready = 0
 	}
 	if officer {
-		item(cmdUploadNow, "Upload now", ready)
-		item(cmdUploadFile, "Upload an export file...", ready)
+		item(cmdUploadNow, "Sync now", ready)
+		item(cmdUploadFile, "Sync an MMS export file...", ready)
 	} else {
 		sync := uint32(MF_GRAYED)
 		if tok, _ := t.app.bridgeToken(c); tok != "" {
 			sync = 0
 		}
-		item(cmdUploadNow, "Sync calendar now", sync)
+		item(cmdUploadNow, "Sync now", sync)
 	}
 	retry := fmt.Sprintf("Retry rejected (%d)", s.rejected)
 	if s.rejected == 0 {
@@ -461,7 +461,7 @@ func (t *trayApp) command(cmd int) {
 				t.notify("Calendar", a.CalendarLine(c)+".", a.LoadBridge().LastError != "")
 				return
 			}
-			t.notify("Upload now", resultLine(st, err), err != nil || (st != nil && st.Waiting() > 0 && st.Failures > 0))
+			t.notify("Sync now", resultLine(st, err), err != nil || (st != nil && st.Waiting() > 0 && st.Failures > 0))
 		})
 	case cmdUploadFile:
 		t.modal(func() {
@@ -473,10 +473,10 @@ func (t *trayApp) command(cmd int) {
 				n, st, err := a.UploadFile(path)
 				t.report(st, err)
 				if err != nil && n == 0 {
-					t.notify("Upload a file", err.Error(), true)
+					t.notify("Sync a file", err.Error(), true)
 					return
 				}
-				t.notify("Upload a file", fmt.Sprintf("Queued %d records from %s. %s", n, filepath.Base(path), resultLine(st, err)), err != nil)
+				t.notify("Sync a file", fmt.Sprintf("Queued %d records from %s. %s", n, filepath.Base(path), resultLine(st, err)), err != nil)
 			})
 		})
 	case cmdRetryRejected:
@@ -536,7 +536,7 @@ func (t *trayApp) command(cmd int) {
 			t.report(st, err)
 		})
 	case cmdOfficer:
-		if messageBox(t.hwnd, "Officers upload guild audit and bank data, which needs an administrator's approval in Discord.\n\n"+
+		if messageBox(t.hwnd, "Officers also sync guild records and bank data, which needs an administrator's approval in Discord.\n\n"+
 			"Ask for officer access for this PC? Your calendar access keeps working while you wait.", AppName, MB_YESNO|MB_ICONQUESTION) != IDYES {
 			return
 		}
@@ -667,9 +667,9 @@ func resultLine(st *State, err error) string {
 		return ""
 	case st.Waiting() == 0:
 		if st.LastResult != "" {
-			return "Everything is uploaded. " + st.LastResult + "."
+			return "Everything is synced. " + st.LastResult + "."
 		}
-		return "Nothing new to upload."
+		return "Nothing new to sync."
 	case st.Failures > 0 && st.LastError != "":
 		return fmt.Sprintf("%d still waiting. %s", st.Waiting(), st.LastError)
 	default:
@@ -698,11 +698,11 @@ func (t *trayApp) report(st *State, err error) {
 		}
 		switch {
 		case s.problem != "":
-			s.tip = fmt.Sprintf("%s: %d waiting, uploads failing", AppName, s.waiting)
+			s.tip = fmt.Sprintf("%s: %d waiting, can't sync right now", AppName, s.waiting)
 		case s.waiting > 0:
 			s.tip = fmt.Sprintf("%s: %d waiting", AppName, s.waiting)
 		default:
-			s.tip = AppName + ": up to date, last upload " + localTime(st.LastSuccess)
+			s.tip = AppName + ": all synced, last sync " + localTime(st.LastSuccess)
 		}
 	}
 	if s.configured {
@@ -723,7 +723,7 @@ func (t *trayApp) report(st *State, err error) {
 	// Tell the person once when uploads begin failing for a reason other than the
 	// internet or ClavAI being down for a moment.
 	if s.problem != "" && s.problem != t.lastBad && !strings.Contains(s.problem, "can't reach ClavAI") {
-		t.note = &balloon{title: AppName + " can't upload", text: problemText(s.problem), warn: true}
+		t.note = &balloon{title: AppName + " can't sync", text: problemText(s.problem), warn: true}
 	}
 	t.lastBad = s.problem
 	t.mu.Unlock()
@@ -763,16 +763,16 @@ func (t *trayApp) tellAccess(c *Config) {
 	}
 	switch now {
 	case "pending":
-		t.notify("Waiting for approval", "Please DM PSL God on Discord for permission. Uploads start on their own once approved.", false)
+		t.notify("Waiting for approval", "Please DM PSL God on Discord for permission. Syncing starts on its own once approved.", false)
 	case "approved":
 		if e.Told == "" && e.ApprovedAt == "" {
 			break
 		}
-		t.notify("Approved", "This PC uploads to ClavAI from now on.", false)
+		t.notify("Approved", "This PC syncs guild records to ClavAI from now on.", false)
 	case "denied":
-		t.notify("Request declined", "An administrator declined this PC. It won't upload.", true)
+		t.notify("Request declined", "An administrator declined officer access for this PC.", true)
 	case "revoked":
-		t.notify("Access removed", "An administrator removed this PC's access. It no longer uploads.", true)
+		t.notify("Access removed", "An administrator removed this PC's officer access.", true)
 	}
 	e.Told = now
 	_ = a.saveEnrollment(e)

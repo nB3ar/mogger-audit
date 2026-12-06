@@ -201,7 +201,7 @@ func crest(hdc uintptr, x, y, w int32) int32 {
 	return h
 }
 
-// header paints the crest, MOGGER AUDIT and a subtitle, with a gold rule under them. It returns the y below it.
+// header paints the crest, MOGGER COMPANION and a subtitle, with a gold rule under them. It returns the y below it.
 func header(hdc uintptr, width int32, subtitle string) int32 {
 	m := scale(24)
 	h := crest(hdc, m, scale(18), scale(84))
@@ -209,7 +209,7 @@ func header(hdc uintptr, width int32, subtitle string) int32 {
 		h = scale(70)
 	}
 	x := m + scale(84) + scale(18)
-	text(hdc, "MOGGER AUDIT", RECT{x, scale(28), width - m, scale(60)}, font(18, 700), colGoldBright, DT_SINGLELINE)
+	text(hdc, "MOGGER COMPANION", RECT{x, scale(28), width - m, scale(60)}, font(18, 700), colGoldBright, DT_SINGLELINE)
 	text(hdc, subtitle, RECT{x, scale(62), width - m, scale(84)}, fontSmall(), colMuted, DT_SINGLELINE|DT_END_ELLIPSIS)
 	y := scale(18) + h + scale(14)
 	fill(hdc, RECT{m, y, width - m, y + 1}, colGoldDim)
@@ -320,13 +320,42 @@ const (
 	idStatusAsk      = 204
 	idStatusSettings = 205
 	statusClass      = "MoggerAuditStatus"
-	statusW          = 580
-	statusH          = 470
+	statusW          = 600
+	statusH          = 470 // the smallest; it grows with the rows it shows
 )
 
 type statusWindow struct {
 	hwnd                                  uintptr
 	upload, details, close, ask, settings uintptr
+	h                                     int32 // client height, unscaled
+}
+
+var pSetWindowPos = user32.NewProc("SetWindowPos")
+
+// statusHeight fits the window to what it shows: the header and headline, a row per
+// thing it syncs, the footer lines, and the buttons.
+func statusHeight(v StatusView) int32 {
+	lines := 0
+	for _, f := range v.Footer {
+		lines += min(3, len(strings.Split(f[1], "\n")))
+	}
+	h := int32(370 + len(v.Rows)*54 + lines*21) // 240 above the panel, 54 a row, 76 below it
+	return max(statusH, min(h, 720))
+}
+
+// layout sizes the window to h and puts the buttons along its bottom.
+func (w *statusWindow) layout(h int32) {
+	w.h = h
+	style := uint32(WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX)
+	r := RECT{0, 0, scale(statusW), scale(h)}
+	pAdjustWindowRectEx.Call(uintptr(unsafe.Pointer(&r)), uintptr(style), 0, 0)
+	pSetWindowPos.Call(w.hwnd, 0, 0, 0, uintptr(r.Right-r.Left), uintptr(r.Bottom-r.Top), 0x2|0x4|0x10) // NOMOVE, NOZORDER, NOACTIVATE
+	bw, bh, by := scale(112), scale(34), scale(h-58)
+	place(w.close, scale(statusW-24)-bw, by, bw, bh)
+	place(w.details, scale(statusW-24)-2*bw-scale(10), by, bw, bh)
+	place(w.upload, scale(statusW-24)-3*bw-scale(20), by, bw, bh)
+	place(w.ask, scale(statusW-24)-3*bw-scale(20), by, bw, bh) // shares Sync now's place
+	place(w.settings, scale(24), by, bw, bh)
 }
 
 var (
@@ -348,23 +377,15 @@ func (t *trayApp) openStatus() {
 		statusClassDone = true
 	}
 	w := &statusWindow{}
-	w.hwnd = centeredWindow(statusClass, AppName, statusW, statusH)
+	h := statusHeight(t.view())
+	w.hwnd = centeredWindow(statusClass, AppName, statusW, h)
 	statusWin = w
-	uploadText := "Upload now"
-	if c, _ := t.app.LoadConfig(); c != nil && !t.app.IsOfficerPC(c) {
-		uploadText = "Sync now"
-	}
-	w.upload = ownerButton(w.hwnd, uploadText, idStatusUpload)
+	w.upload = ownerButton(w.hwnd, "Sync now", idStatusUpload)
 	w.details = ownerButton(w.hwnd, "Details", idStatusDetails)
 	w.close = ownerButton(w.hwnd, "Close", idStatusClose)
 	w.ask = ownerButton(w.hwnd, "Ask again", idStatusAsk)
 	w.settings = ownerButton(w.hwnd, "Settings", idStatusSettings)
-	bw, bh, by := scale(112), scale(34), scale(statusH-58)
-	place(w.close, scale(statusW-24)-bw, by, bw, bh)
-	place(w.details, scale(statusW-24)-2*bw-scale(10), by, bw, bh)
-	place(w.upload, scale(statusW-24)-3*bw-scale(20), by, bw, bh)
-	place(w.ask, scale(statusW-24)-3*bw-scale(20), by, bw, bh) // shares Upload now's place
-	place(w.settings, scale(24), by, bw, bh)
+	w.layout(h)
 	t.refreshStatus()
 	pShowWindow.Call(w.hwnd, SW_SHOW)
 	pSetForegroundWindow.Call(w.hwnd)
@@ -388,6 +409,9 @@ func (t *trayApp) refreshStatus() {
 		enable = 0
 	}
 	pEnableWindow.Call(statusWin.upload, enable)
+	if h := statusHeight(v); h != statusWin.h {
+		statusWin.layout(h)
+	}
 	pInvalidateRect.Call(statusWin.hwnd, 0, 0)
 }
 
@@ -410,39 +434,57 @@ func toneColor(tone string) uint32 {
 func paintStatus(hdc uintptr, r RECT) {
 	v := tray.view()
 	m := scale(24)
-	y := header(hdc, r.Right, "Uploads guild audit data to ClavAI  ·  version "+Version)
+	sub := v.Subtitle
+	if sub == "" {
+		sub = SubtitleMember
+	}
+	y := header(hdc, r.Right, sub+"  ·  version "+Version)
 	y += scale(22)
 
-	// The headline with a status light.
+	// The headline with a status light, and what it means.
 	dot(hdc, m+scale(6), y+scale(13), scale(6), toneColor(v.Tone))
 	text(hdc, v.Headline, RECT{m + scale(22), y, r.Right - m, y + scale(30)}, font(15, 600), colText, DT_SINGLELINE|DT_END_ELLIPSIS)
 	y += scale(36)
-	used := text(hdc, v.Message, RECT{m, y, r.Right - m, y + scale(66)}, fontBody(), colMuted, DT_WORDBREAK)
-	y += max(used, scale(20)) + scale(18)
+	text(hdc, v.Message, RECT{m, y, r.Right - m, y + scale(44)}, fontBody(), colMuted, DT_WORDBREAK|DT_END_ELLIPSIS)
+	y = scale(240) // the message has two lines at most
 
-	// The facts, in a panel.
+	// What it syncs: a row each, with its own light.
 	panel := RECT{m, y, r.Right - m, r.Bottom - scale(76)}
 	fill(hdc, panel, colPanel)
 	frame(hdc, panel, colGoldDim)
-	fy := panel.Top + scale(12)
-	labelW := scale(150)
-	for _, f := range v.Facts {
-		if fy > panel.Bottom-scale(20) {
-			break
+	text(hdc, "WHAT IT SYNCS", RECT{panel.Left + scale(16), panel.Top + scale(10), panel.Right - scale(16), panel.Top + scale(26)}, font(8, 700), colGold, DT_SINGLELINE)
+	fy := panel.Top + scale(32)
+	nameW := scale(160)
+	for i, row := range v.Rows {
+		if i > 0 {
+			fill(hdc, RECT{panel.Left + scale(16), fy - scale(6), panel.Right - scale(16), fy - scale(5)}, colBg)
 		}
+		dot(hdc, panel.Left+scale(22), fy+scale(10), scale(4), toneColor(row.Tone))
+		x := panel.Left + scale(36)
+		text(hdc, row.Name, RECT{x, fy, x + nameW, fy + scale(20)}, font(10, 600), colText, DT_SINGLELINE|DT_END_ELLIPSIS)
+		vx := x + nameW
+		text(hdc, row.Value, RECT{vx, fy, panel.Right - scale(16), fy + scale(20)}, fontBody(), colText, DT_SINGLELINE|DT_END_ELLIPSIS)
+		text(hdc, row.Detail, RECT{x, fy + scale(21), panel.Right - scale(16), fy + scale(40)}, fontSmall(), colMuted, DT_SINGLELINE|DT_END_ELLIPSIS)
+		fy += scale(54)
+	}
+
+	// About this PC, under a rule.
+	fill(hdc, RECT{panel.Left + scale(16), fy - scale(4), panel.Right - scale(16), fy - scale(3)}, colGoldDim)
+	fy += scale(6)
+	labelW := scale(120)
+	for _, f := range v.Footer {
 		text(hdc, strings.ToUpper(f[0]), RECT{panel.Left + scale(16), fy + scale(1), panel.Left + scale(16) + labelW, fy + scale(20)}, font(8, 700), colGold, DT_SINGLELINE)
 		lines := strings.Split(f[1], "\n")
 		for i, line := range lines {
 			if i == 2 && len(lines) > 3 {
 				line = "and " + plural(len(lines)-2, "more", "more")
 			}
-			text(hdc, line, RECT{panel.Left + scale(16) + labelW, fy, panel.Right - scale(16), fy + scale(20)}, fontBody(), colText, DT_SINGLELINE|DT_END_ELLIPSIS)
+			text(hdc, line, RECT{panel.Left + scale(16) + labelW, fy, panel.Right - scale(16), fy + scale(20)}, fontBody(), colMuted, DT_SINGLELINE|DT_PATH_ELLIPSIS)
 			fy += scale(21)
 			if i == 2 {
 				break
 			}
 		}
-		fy += scale(5)
 	}
 }
 

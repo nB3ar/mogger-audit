@@ -105,7 +105,7 @@ func (a *App) setBackoff(st *State, reason string, minSeconds int) {
 	if mins == 1 {
 		unit = "minute"
 	}
-	a.Log("Upload failed (%s). Retrying in %d %s. Nothing was lost.", reason, mins, unit)
+	a.Log("Sync failed (%s). Retrying in %d %s. Nothing was lost.", reason, mins, unit)
 }
 
 func (a *App) until(s string) bool {
@@ -698,7 +698,7 @@ func (a *App) UploadFile(path string) (int, *State, error) {
 	a.Log("Queued %d records from %s", n, path)
 	done, sendErr := a.sendOutbox(c, st, true)
 	if done {
-		a.Log("Everything waiting has been uploaded.")
+		a.Log("Everything waiting has been synced.")
 	}
 	_ = a.saveState(st)
 	return n, st, sendErr
@@ -795,7 +795,7 @@ func (a *App) StatusText(c *Config, st *State) string {
 	fmt.Fprintf(&b, "Calendar: %s\n", a.CalendarLine(c))
 	fmt.Fprintf(&b, "ClavAI address: %s\n", c.APIURL)
 	fmt.Fprintf(&b, "WoW folders: %s\n\n", strings.Join(c.WowFolders, "; "))
-	fmt.Fprintf(&b, "Waiting to upload: %d audit events, %d member counts, %d chat days, %d bank transactions, %d bank inventory snapshots\n", w.Events, w.Snapshots, w.ChatDays, w.Bank, w.Inventory)
+	fmt.Fprintf(&b, "Waiting to sync: %d audit events, %d member counts, %d chat days, %d bank transactions, %d bank inventory snapshots\n", w.Events, w.Snapshots, w.ChatDays, w.Bank, w.Inventory)
 	fmt.Fprintf(&b, "Confirmed (kept %d days): %d events, %d member counts, %d days of chat totals, %d bank transactions, %d inventory snapshots\n", KeepAckedDays, k.Events, k.Snapshots, k.ChatDays, k.Bank, k.Inventory)
 	fmt.Fprintf(&b, "Rejected by ClavAI: %d\n\n", len(st.Rejected))
 	if st.LastSnapshotNote != "" {
@@ -805,7 +805,7 @@ func (a *App) StatusText(c *Config, st *State) string {
 		fmt.Fprintf(&b, "Chat totals: %s\n", st.LastChatNote)
 	}
 	fmt.Fprintf(&b, "Last check: %s\n", localTime(st.LastCheck))
-	fmt.Fprintf(&b, "Last upload: %s\n", localTime(st.LastSuccess))
+	fmt.Fprintf(&b, "Last sync: %s\n", localTime(st.LastSuccess))
 	if st.LastResult != "" {
 		fmt.Fprintf(&b, "Last result: %s\n", st.LastResult)
 	}

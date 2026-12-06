@@ -361,7 +361,7 @@ func (a *App) enrollStep(c *Config, st *State, force bool) (bool, error) {
 			}
 			e.ApprovedAt = a.stamp()
 			got = true
-			a.Log("Approved: this PC has its own key and uploads from now on (request %s).", ans.RequestID)
+			a.Log("Approved: this PC has its own key and syncs from now on (request %s).", ans.RequestID)
 			a.enrollWait(e, 24*time.Hour)
 		case NeedsKey(c):
 			e.LastError = "ClavAI already gave this PC its key, and it was lost. Ask an administrator to revoke and unblock this PC, then ask again."
@@ -436,21 +436,21 @@ func (a *App) AccessLine(c *Config) (headline, detail string) {
 		return "Not set up", "Open Settings from the tray menu."
 	case !NeedsKey(c):
 		if e.ApprovedAt != "" {
-			return "Approved", "Approved " + localTime(e.ApprovedAt) + ". This PC uploads on its own."
+			return "Approved", "Approved " + localTime(e.ApprovedAt) + ". This PC syncs on its own."
 		}
-		return "Has a key", "This PC uploads on its own."
+		return "Has a key", "This PC syncs on its own."
 	case e.Status == "denied" && e.Blocked:
 		return "Request declined", "An administrator declined this PC and blocked new requests. Ask in Discord if that's a mistake."
 	case e.Status == "denied":
 		return "Request declined", "An administrator declined this PC. Use \"Ask to join again\" if that was a mistake."
 	case e.Status == "revoked" && e.Blocked:
-		return "Access removed", "An administrator removed this PC's access. It no longer uploads."
+		return "Access removed", "An administrator removed this PC's officer access. It no longer syncs guild records."
 	case e.Status == "revoked":
 		return "Access removed", "This PC can ask again with \"Ask to join again\"."
 	case e.LastError != "" && e.Status != "pending":
 		return "Can't ask to join yet", e.LastError + ". It keeps trying."
 	case e.Status == "pending":
-		return "Waiting for approval", "Please DM PSL God on Discord for permission. Uploads start on their own once approved."
+		return "Waiting for approval", "Please DM PSL God on Discord for permission. Syncing starts on its own once approved."
 	default:
 		return "Asking to join", "Contacting ClavAI to ask for this PC's key."
 	}
