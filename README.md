@@ -1,4 +1,4 @@
-# Mogger Companion 2.5.0
+# Mogger Companion 2.6.0
 
 (Formerly Mogger Audit. The program file is still `MoggerAudit.exe` and the repository `mogger-audit`, so existing installs and automatic updates carry on.)
 
@@ -16,21 +16,25 @@ It is one program, `MoggerAudit.exe`, with the Mogger crest by the clock. Everyo
 | Who | Any PC without Mogger Management System or Mogger Bank OS | PCs with MMS or Bank OS, or after **Request officer access...** |
 | How access starts | On its own, once one of the PC's characters is on the guild roster | An administrator approves the PC in Discord |
 | What it does | Calendar sync only | Calendar sync, audit and bank uploads, and sends the guild roster |
-| When it ends | On its own, 7 days after none of its characters is on the roster (left the guild), or `/companion-members revoke` | `/companion-revoke` or the card's **Revoke access** button |
+| When it ends | On its own as soon as they leave the guild (an MMS leave or kick, or gone from two officers' rosters ten minutes apart), or `/companion-members revoke` | On its own when all their characters have left, `/companion-revoke`, or the card's **Revoke access** button |
 
 A member key can't upload audit or bank data, can only act for its own characters (one PC per character), takes ranks from the officers' roster instead of trusting the PC, and its new events always wait for an officer's **Approve & Post**.
+
+Every PC also sends the guild list the add-on saves at each /reload and logout (rank, level, class, online and last seen). ClavAI keeps the newest as data; only officers' lists decide access.
+
+When a character leaves the guild, access ends at once. If the add-on saw every character on the PC leave, the app stops syncing anything straight away, including records it had collected; it starts again if one rejoins.
 
 It knows a PC's characters by the names the game uses, which Mogger Companion saves at each login. On WoW Forever one character goes by several names ("Triss-Realm" in game actions, "Triss-Merigould" on the roster), and all of them count. Until a character has logged in with Mogger Companion 1.1.2, it falls back to WoW's folder names. If a member's PC says **Waiting** with "None of this PC's characters is on the guild roster yet", they log in on a guild character and type `/reload`.
 
 ## Install (members)
 
-1. Install the Mogger Companion add-on (1.1.2 or later).
+1. Install the Mogger Companion add-on (1.1.3 or later).
 2. Download `MoggerAudit.exe` and double-click it. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**.
 3. That's all. It finds WoW, gets this PC's calendar access, and starts with Windows. After you create an event or RSVP in game, use **Save & Sync (Reload)** in the add-on.
 
 ## Install (officers)
 
-Install Mogger Companion 1.1.2 or later too: officers' PCs send the guild roster it saves, which gives members their access.
+Install Mogger Companion 1.1.3 or later too: officers' PCs send the guild roster it saves, which gives members their access.
 
 1. Download `MoggerAudit.exe` and double-click it. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**. The exe isn't code-signed, so Windows asks once.
 2. That's all. A Mogger Audit window opens and says **Waiting for approval**. You can close it.
@@ -65,6 +69,8 @@ Approval cards appear in channel 1577064742068027392 with **Approve**, **Deny** 
 - `/companion-test`: check the setup and post a test card.
 - `/companion-members list`: members' PCs (active, waiting, left the guild, revoked), the roster they're checked against, and any character claimed by two PCs.
 - `/companion-members revoke` / `unblock`: turn a member PC's calendar access off or back on.
+
+- `/companion-members departures`: who left the guild, when, and whose access ended.
 
 Member keys need a roster: until an officer's Mogger Audit 2.4.1 with Mogger Companion 1.1.2 has synced once, members' PCs wait.
 

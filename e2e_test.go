@@ -47,7 +47,7 @@ func startClavAI(t *testing.T) *clavai {
 		"GUILD_BANK_DATA_PATH="+filepath.Join(data, "guild-bank.json"),
 		"GUILD_BANK_INVENTORY_DATA_PATH="+filepath.Join(data, "guild-bank-inventory.json"),
 		"COMPANION_DEVICES_PATH="+filepath.Join(data, "companion-devices.json"),
-		"COMPANION_MEMBERS_PATH="+filepath.Join(data, "companion-members.json"),
+		"COMPANION_MEMBERS_PATH="+filepath.Join(data, "companion-members.json"), "GUILD_ROSTER_PATH="+filepath.Join(data, "guild-roster.json"),
 		"ADDON_BRIDGE_ENABLED=true", "ADDON_BRIDGE_DATA_PATH="+filepath.Join(data, "addon-bridge.json"),
 		"GUILD_EVENTS_DATA_PATH="+filepath.Join(data, "guild-events.json"), "DUNGEON_DATA_PATH="+filepath.Join(data, "dungeon.json"),
 	)
@@ -98,7 +98,16 @@ type clavaiState struct {
 		Status     string   `json:"status"`
 		Characters []string `json:"characters"`
 	} `json:"members"`
-	Roster       int `json:"roster"`
+	Roster int `json:"roster"`
+	Latest struct {
+		From    string `json:"from"`
+		Count   int    `json:"count"`
+		Members map[string]struct {
+			Level  int    `json:"level"`
+			Class  string `json:"class"`
+			Online bool   `json:"online"`
+		} `json:"members"`
+	} `json:"latest"`
 	AddonActions map[string]struct {
 		Status    string `json:"status"`
 		RankIndex *int   `json:"rankIndex"`
@@ -323,6 +332,15 @@ MoggerCompanionDB = {
 			["relayedBy"] = "Varian-Stormrage",
 		},
 	},
+	["roster"] = {
+		["takenAt"] = %d,
+		["guild"] = "Mogger",
+		["members"] = {
+			{ ["name"] = "Thrall-Stormrage", ["rankIndex"] = 0, ["rankName"] = "Guild Master", ["level"] = 60, ["class"] = "SHAMAN", ["online"] = false, ["lastSeenAt"] = 1000 },
+			{ ["name"] = "Varian-Stormrage", ["rankIndex"] = 5, ["rankName"] = "Member", ["level"] = 12, ["class"] = "WARRIOR", ["online"] = true },
+			{ ["name"] = "Sneaky-Stormrage", ["rankIndex"] = 0, ["rankName"] = "Guild Master" },
+		},
+	},
 }
 `
 
@@ -380,7 +398,7 @@ func TestEndToEndOfficerAndMemberKeys(t *testing.T) {
 
 	// The member's PC: no approval needed.
 	mg := companionFolder(t, "Varian")
-	write(t, filepath.Join(mg, "WTF", "Account", "ACCT", "SavedVariables", "MoggerCompanion.lua"), fmt.Sprintf(memberCompanionSaved, now+86400, now+90000))
+	write(t, filepath.Join(mg, "WTF", "Account", "ACCT", "SavedVariables", "MoggerCompanion.lua"), fmt.Sprintf(memberCompanionSaved, now+86400, now+90000, now))
 	member := NewApp(filepath.Join(t.TempDir(), "member"))
 	member.FindWowFolders = func() []string { return []string{mg} }
 	c, _, err := member.EnsureConfig()
@@ -436,9 +454,13 @@ func TestEndToEndOfficerAndMemberKeys(t *testing.T) {
 		t.Fatalf("member view: %+v", v)
 	}
 
-	// A member PC never sends the roster, and audit uploads stay with officers.
-	if b := member.LoadBridge(); b.RosterSentAt != 0 {
-		t.Fatalf("member sent a roster: %+v", b)
+	// A member PC's roster is kept as data only: the newest view of the guild, never access.
+	s = cl.state(t)
+	if b := member.LoadBridge(); b.RosterSentAt != now || s.Latest.From != "member" || s.Latest.Count != 3 || s.Roster != 2 {
+		t.Fatalf("member roster: sent %d, latest %+v, access roster %d", member.LoadBridge().RosterSentAt, s.Latest, s.Roster)
+	}
+	if v := s.Latest.Members["varian-stormrage"]; v.Level != 12 || v.Class != "WARRIOR" || !v.Online {
+		t.Fatalf("roster details: %+v", v)
 	}
 }
 

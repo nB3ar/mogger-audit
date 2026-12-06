@@ -628,6 +628,19 @@ func (a *App) Pass(ignoreBackoff bool) (*State, error) {
 			}
 		}
 	}
+	// Left the guild (Mogger Companion saw every character on this PC leave): sync nothing.
+	if LeftGuild(c) {
+		if !st.LeftGuild {
+			a.Log("Every character on this PC has left Mogger, so nothing is synced any more. If one rejoins, syncing starts again.")
+			st.LeftGuild = true
+		}
+		st.LastCheck = a.stamp()
+		return st, a.saveState(st)
+	}
+	if st.LeftGuild {
+		a.Log("A character on this PC is back in Mogger; syncing again.")
+		st.LeftGuild = false
+	}
 	// Officers' PCs ask to join and wait for approval in Discord; records keep being collected,
 	// so nothing is lost while waiting. Every other PC gets a member key on its own.
 	officer := a.IsOfficerPC(c)

@@ -29,23 +29,29 @@ type svCached struct {
 	mod    int64
 	size   int64
 	groups [][]string
+	known  int // characters the add-on has recorded
+	left   int // of those, ones it saw leave Mogger
 }
 
 var companionNames = svCache{files: map[string]svCached{}}
 
 // namesIn reads one Mogger Companion saved-data file, from cache while it is unchanged.
-func namesIn(file string) [][]string {
+// Characters the add-on saw leave Mogger (1.1.3) are left out.
+func namesIn(file string) [][]string { return readNames(file).groups }
+
+func readNames(file string) svCached {
 	fi, err := os.Stat(file)
 	if err != nil {
-		return nil
+		return svCached{}
 	}
 	companionNames.mu.Lock()
 	hit, ok := companionNames.files[file]
 	companionNames.mu.Unlock()
 	if ok && hit.mod == fi.ModTime().UnixNano() && hit.size == fi.Size() {
-		return hit.groups
+		return hit
 	}
 	var groups [][]string
+	known, left := 0, 0
 	if data, err := os.ReadFile(file); err == nil {
 		if vars, err := ParseSavedVariables(string(data)); err == nil {
 			db := asMap(vars["MoggerCompanionDB"])
@@ -58,6 +64,12 @@ func namesIn(file string) [][]string {
 			covered := map[string]bool{}
 			for _, k := range keys {
 				e := asMap(chars[k])
+				known++
+				if in, has := e["inMogger"].(bool); has && !in {
+					left++
+					covered[nameKey(k)] = true
+					continue
+				}
 				var g []string
 				for _, n := range []string{asString(e["roster"]), asString(e["key"]), k, asString(e["display"])} {
 					if n != "" && !containsKey(g, n) {
@@ -82,10 +94,25 @@ func namesIn(file string) [][]string {
 			}
 		}
 	}
+	out := svCached{mod: fi.ModTime().UnixNano(), size: fi.Size(), groups: groups, known: known, left: left}
 	companionNames.mu.Lock()
-	companionNames.files[file] = svCached{mod: fi.ModTime().UnixNano(), size: fi.Size(), groups: groups}
+	companionNames.files[file] = out
 	companionNames.mu.Unlock()
-	return groups
+	return out
+}
+
+// LeftGuild is true when Mogger Companion saw every character on this PC leave Mogger.
+// Then nothing is synced, not even what was collected before: ClavAI also ends the
+// access, but this stops it on the PC at once.
+func LeftGuild(c *Config) bool {
+	known, left := 0, 0
+	for _, folder := range companionFolders(c) {
+		for _, file := range companionSavedFiles(folder) {
+			n := readNames(file)
+			known, left = known+n.known, left+n.left
+		}
+	}
+	return known > 0 && left == known
 }
 
 func containsKey(list []string, name string) bool {

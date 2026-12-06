@@ -38,7 +38,7 @@ const (
 // Set at build time by the release workflow (-ldflags -X). A local build keeps the
 // version below and has no update source, so it never updates itself.
 var (
-	Version         = "2.5.0"
+	Version         = "2.6.0"
 	UpdateRepo      = "" // "owner/repo" on GitHub
 	UpdatePublicKey = "" // the release signing key's public half
 )
@@ -260,6 +260,7 @@ type State struct {
 	SnapshotsUnsupportedUntil string `json:"snapshotsUnsupportedUntil,omitempty"`
 	LastSnapshotNote          string `json:"lastSnapshotNote,omitempty"`
 	ChatUnsupportedUntil      string `json:"chatUnsupportedUntil,omitempty"`
+	LeftGuild                 bool   `json:"leftGuild,omitempty"` // every character on this PC left Mogger: nothing syncs
 	LastChatNote              string `json:"lastChatNote,omitempty"`
 }
 

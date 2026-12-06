@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParseSavedVariables(t *testing.T) {
@@ -95,5 +96,47 @@ func TestCharacterGroupsFallBackToFolders(t *testing.T) {
 	}
 	if strings.Join(characters(c), ",") != "Rhea-Stonebrook,Old-Forever" {
 		t.Fatalf("characters: %v", characters(c))
+	}
+}
+
+func TestLeftGuildStopsEverything(t *testing.T) {
+	game := filepath.Join(t.TempDir(), "_forever_")
+	sv := filepath.Join(game, "WTF", "Account", "A", "SavedVariables", "MoggerCompanion.lua")
+	for _, d := range []string{filepath.Join(game, "Interface", "AddOns", CompanionAddon), filepath.Dir(sv)} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c := &Config{WowFolders: []string{game}}
+	write := func(text string) {
+		if err := os.WriteFile(sv, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		future := time.Now().Add(time.Duration(len(text)) * time.Second)
+		_ = os.Chtimes(sv, future, future)
+	}
+	write(`MoggerCompanionDB = { ["characters"] = {
+		["Rhea-Forever"] = { ["key"] = "Rhea-Forever", ["roster"] = "Rhea-Stonebrook", ["inMogger"] = true },
+		["Alt-Forever"] = { ["key"] = "Alt-Forever", ["inMogger"] = false } } }`)
+	if LeftGuild(c) || len(characterGroups(c)) != 1 || characterGroups(c)[0][0] != "Rhea-Stonebrook" {
+		t.Fatalf("one left, one still in: left=%v groups=%v", LeftGuild(c), characterGroups(c))
+	}
+	write(`MoggerCompanionDB = { ["characters"] = {
+		["Rhea-Forever"] = { ["key"] = "Rhea-Forever", ["roster"] = "Rhea-Stonebrook", ["inMogger"] = false, ["leftAt"] = 5 },
+		["Alt-Forever"] = { ["key"] = "Alt-Forever", ["inMogger"] = false } } }`)
+	if !LeftGuild(c) {
+		t.Fatal("all left")
+	}
+	a := NewApp(t.TempDir())
+	a.FindWowFolders = func() []string { return []string{game} }
+	if err := a.SaveConfig(&Config{APIURL: "https://audit.example", WowFolders: []string{game}, Version: Version}); err != nil {
+		t.Fatal(err)
+	}
+	st, err := a.Pass(true)
+	if err != nil || !st.LeftGuild || a.LoadBridge().LastTryAt != "" || a.LoadMembership().DeviceID != "" {
+		t.Fatalf("nothing should be sent: %v %+v %+v", err, st, a.LoadBridge())
+	}
+	if v := a.View(&Config{WowFolders: []string{game}}, st); v.Headline != "Not in the guild" {
+		t.Fatalf("view: %+v", v)
 	}
 }

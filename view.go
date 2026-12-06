@@ -67,6 +67,12 @@ func (a *App) View(c *Config, st *State) StatusView {
 		st = &State{}
 		st.fill()
 	}
+	if LeftGuild(c) {
+		v := StatusView{Headline: "Not in the guild", Tone: "problem", Subtitle: SubtitleMember,
+			Message: "Every character on this PC has left Mogger, so nothing is synced. If you rejoin, syncing starts again on its own."}
+		v.Footer = [][2]string{{"This PC", "Left the guild"}, {"WoW folder", folderText(c)}}
+		return v
+	}
 	if !a.IsOfficerPC(c) {
 		return a.memberView(c)
 	}

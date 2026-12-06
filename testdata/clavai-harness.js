@@ -58,6 +58,7 @@ const control = http.createServer(async (req, res) => {
         bankTransactions: (bank.transactions || []).length,
         members: members ? Object.values(members.loadStore().devices).map(d => ({ status: d.status, characters: d.claimed || [] })) : [],
         roster: members && members.loadStore().roster ? members.loadStore().roster.count : 0,
+        latest: members && members.latestRoster ? members.latestRoster() : null,
         addonActions: bridge ? Object.fromEntries(Object.entries(bridge.loadDb().actions || {}).map(([id, a]) => [id, { status: a.status, rankIndex: a.payload?.rankIndex ?? null }])) : {},
       };
     } else { res.writeHead(404); return res.end(); }

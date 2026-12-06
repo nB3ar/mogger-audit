@@ -13,8 +13,9 @@ package main
 //     next login or /reload.
 // It syncs every minute, and soon after the game saves.
 //
-// An officer's PC also sends the guild roster the add-on saved, which ClavAI uses
-// to give members' PCs their access (member.go).
+// Every PC also sends the guild roster the add-on saves at each /reload and logout
+// (rank, level, class, online and last seen). ClavAI keeps the newest as data; only
+// officers' rosters decide members' access (member.go).
 
 import (
 	"encoding/json"
@@ -200,6 +201,18 @@ func (a *App) readCompanion(folders []string) companionData {
 						if s, ok := row["rankName"].(string); ok {
 							entry["rankName"] = s
 						}
+						if n, ok := luaInt(row["level"]); ok {
+							entry["level"] = n
+						}
+						if s, ok := row["class"].(string); ok {
+							entry["class"] = s
+						}
+						if b, ok := row["online"].(bool); ok {
+							entry["online"] = b
+						}
+						if n, ok := luaInt(row["lastSeenAt"]); ok {
+							entry["lastSeenAt"] = n
+						}
 						members = append(members, entry)
 					}
 					if len(members) > 0 {
@@ -256,7 +269,9 @@ func (a *App) bridgeStep(c *Config, force bool) {
 	}
 	body := map[string]any{"schemaVersion": 1, "sourceInstanceId": b.SourceInstanceID, "bridgeName": host,
 		"bridgeVersion": AppName + " " + Version, "actions": actions}
-	sendRoster := officer && data.Roster != nil && data.Roster["takenAt"].(int64) > b.RosterSentAt
+	// Every PC sends the guild list when the game saved a newer one. ClavAI lets only
+	// officers' lists decide access; members' keep its view of the guild fresh.
+	sendRoster := data.Roster != nil && data.Roster["takenAt"].(int64) > b.RosterSentAt
 	if sendRoster {
 		body["roster"] = data.Roster
 	}
