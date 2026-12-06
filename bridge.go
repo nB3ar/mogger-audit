@@ -470,3 +470,27 @@ func (a *App) CalendarLine(c *Config) string {
 	}
 	return "Syncing soon"
 }
+
+// markApp tells the Mogger Companion add-on that this app runs on the PC, so it doesn't
+// ask the player to install it. The add-on reads CompanionApp.lua at login; this keeps
+// it no more than an hour old, and puts it back after an add-on update resets it.
+func (a *App) markApp(c *Config, access string) {
+	now := a.nowUTC().Unix()
+	for _, folder := range companionFolders(c) {
+		file := filepath.Join(folder, "Interface", "AddOns", CompanionAddon, "CompanionApp.lua")
+		if data, err := os.ReadFile(file); err == nil {
+			if vars, err := ParseSavedVariables(string(data)); err == nil {
+				old := asMap(vars["MoggerCompanion_App"])
+				seen, _ := old["seenAt"].(float64)
+				if now-int64(seen) < 3600 && asString(old["version"]) == Version && asString(old["access"]) == access {
+					continue
+				}
+			}
+		}
+		text := "-- Written by " + AppName + " " + Version + ", which runs on this PC. Do not edit.\n" +
+			"MoggerCompanion_App = " + ToLua(map[string]any{"version": Version, "seenAt": now, "access": access}) + "\n"
+		if err := saveAtomic(file, []byte(text)); err != nil {
+			a.Log("Couldn't tell Mogger Companion in %s that the app is installed: %v", folder, err)
+		}
+	}
+}

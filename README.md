@@ -1,4 +1,4 @@
-# Mogger Companion 2.6.0
+# Mogger Companion 2.7.0
 
 (Formerly Mogger Audit. The program file is still `MoggerAudit.exe` and the repository `mogger-audit`, so existing installs and automatic updates carry on.)
 
@@ -22,19 +22,21 @@ A member key can't upload audit or bank data, can only act for its own character
 
 Every PC also sends the guild list the add-on saves at each /reload and logout (rank, level, class, online and last seen). ClavAI keeps the newest as data; only officers' lists decide access.
 
+While it runs, the app also writes `CompanionApp.lua` into the add-on's folder. The add-on 1.1.4 uses it to know the app is installed; without it, the add-on asks the player once per login to install the app (from https://tinyurl.com/moggercompanion), and that reminder can be turned off in its settings.
+
 When a character leaves the guild, access ends at once. If the add-on saw every character on the PC leave, the app stops syncing anything straight away, including records it had collected; it starts again if one rejoins.
 
 It knows a PC's characters by the names the game uses, which Mogger Companion saves at each login. On WoW Forever one character goes by several names ("Triss-Realm" in game actions, "Triss-Merigould" on the roster), and all of them count. Until a character has logged in with Mogger Companion 1.1.2, it falls back to WoW's folder names. If a member's PC says **Waiting** with "None of this PC's characters is on the guild roster yet", they log in on a guild character and type `/reload`.
 
 ## Install (members)
 
-1. Install the Mogger Companion add-on (1.1.3 or later).
+1. Install the Mogger Companion add-on (1.1.4 or later).
 2. Download `MoggerAudit.exe` and double-click it. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**.
 3. That's all. It finds WoW, gets this PC's calendar access, and starts with Windows. After you create an event or RSVP in game, use **Save & Sync (Reload)** in the add-on.
 
 ## Install (officers)
 
-Install Mogger Companion 1.1.3 or later too: officers' PCs send the guild roster it saves, which gives members their access.
+Install Mogger Companion 1.1.4 or later too: officers' PCs send the guild roster it saves, which gives members their access.
 
 1. Download `MoggerAudit.exe` and double-click it. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**. The exe isn't code-signed, so Windows asks once.
 2. That's all. A Mogger Audit window opens and says **Waiting for approval**. You can close it.

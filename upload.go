@@ -628,6 +628,16 @@ func (a *App) Pass(ignoreBackoff bool) (*State, error) {
 			}
 		}
 	}
+	access := "member"
+	switch {
+	case LeftGuild(c):
+		access = "left"
+	case !NeedsKey(c):
+		access = "officer"
+	case a.IsOfficerPC(c):
+		access = "officer-waiting"
+	}
+	a.markApp(c, access)
 	// Left the guild (Mogger Companion saw every character on this PC leave): sync nothing.
 	if LeftGuild(c) {
 		if !st.LeftGuild {

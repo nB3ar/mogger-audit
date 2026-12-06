@@ -140,3 +140,45 @@ func TestLeftGuildStopsEverything(t *testing.T) {
 		t.Fatalf("view: %+v", v)
 	}
 }
+
+func TestMarkAppForTheAddon(t *testing.T) {
+	game := filepath.Join(t.TempDir(), "_forever_")
+	addon := filepath.Join(game, "Interface", "AddOns", CompanionAddon)
+	if err := os.MkdirAll(addon, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(addon, "CompanionApp.lua")
+	if err := os.WriteFile(file, []byte("MoggerCompanion_App = nil\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a := NewApp(t.TempDir())
+	c := &Config{WowFolders: []string{game}}
+	a.markApp(c, "member")
+	vars, err := ParseSavedVariables(readFile(t, file))
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := asMap(vars["MoggerCompanion_App"])
+	if app["version"] != Version || app["access"] != "member" || app["seenAt"].(float64) < float64(time.Now().Unix()-5) {
+		t.Fatalf("app sign: %v", app)
+	}
+	before, _ := os.Stat(file)
+	time.Sleep(10 * time.Millisecond)
+	a.markApp(c, "member")
+	if after, _ := os.Stat(file); !after.ModTime().Equal(before.ModTime()) {
+		t.Fatal("rewritten although fresh")
+	}
+	a.markApp(c, "officer")
+	if !strings.Contains(readFile(t, file), `access = "officer"`) {
+		t.Fatal("access change not written")
+	}
+}
+
+func readFile(t *testing.T, p string) string {
+	t.Helper()
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
