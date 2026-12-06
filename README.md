@@ -1,4 +1,4 @@
-# Mogger Companion 2.7.1
+# Mogger Companion 2.6.3
 
 (Formerly Mogger Audit. The program file is still `MoggerAudit.exe` and the repository `mogger-audit`, so existing installs and automatic updates carry on.)
 

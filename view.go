@@ -69,8 +69,8 @@ func (a *App) View(c *Config, st *State) StatusView {
 	}
 	if LeftGuild(c) {
 		v := StatusView{Headline: "Not in the guild", Tone: "problem", Subtitle: SubtitleMember,
-			Message: "Every character on this PC has left Mogger, so nothing is synced. If you rejoin, syncing starts again on its own."}
-		v.Footer = [][2]string{{"This PC", "Left the guild"}, {"WoW folder", folderText(c)}}
+			Message: "No character on this PC is in Mogger, so nothing is synced. If you rejoin, syncing starts again on its own."}
+		v.Footer = [][2]string{{"This PC", "Not in the guild"}, {"Characters", characterLines(c)}, {"WoW folder", folderText(c)}}
 		return v
 	}
 	if !a.IsOfficerPC(c) {
@@ -148,7 +148,8 @@ func (a *App) View(c *Config, st *State) StatusView {
 		head, _ := a.AccessLine(c)
 		access = "Officer · " + strings.ToLower(head[:1]) + head[1:]
 	}
-	v.Footer = [][2]string{{"This PC", access}, {"WoW folder", folderText(c)}}
+	v.Footer = a.footer(c, access)
+	noteLastPlayed(c, &v)
 	return v
 }
 
@@ -284,7 +285,8 @@ func (a *App) memberView(c *Config) StatusView {
 	case m.Status != "active":
 		access = "Member · " + strings.ToLower(head[:1]) + head[1:]
 	}
-	v.Footer = [][2]string{{"This PC", access}, {"WoW folder", folderText(c)}}
+	v.Footer = a.footer(c, access)
+	noteLastPlayed(c, &v)
 	return v
 }
 
@@ -302,4 +304,23 @@ func problemText(p string) string {
 		p = p[i+2:] // drop the time stamp
 	}
 	return strings.TrimRight(p, ".") + ". Nothing is lost; it keeps trying."
+}
+
+func (a *App) footer(c *Config, access string) [][2]string {
+	f := [][2]string{{"This PC", access}}
+	if lines := characterLines(c); lines != "" {
+		f = append(f, [2]string{"Characters", lines})
+	}
+	return append(f, [2]string{"WoW folder", folderText(c)})
+}
+
+// noteLastPlayed says so when the character played last isn't in Mogger: nothing from it syncs.
+func noteLastPlayed(c *Config, v *StatusView) {
+	s, ok := lastPlayedOutside(c)
+	if !ok || v.Headline != "All synced" {
+		return
+	}
+	v.Headline, v.Tone = "Last played outside Mogger", "wait"
+	v.Message = "You last played " + s.Name + ", who is " + s.Describe() + ", so nothing from " + s.Name +
+		" syncs. Your Mogger characters still sync as usual."
 }

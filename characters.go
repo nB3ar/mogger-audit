@@ -30,7 +30,36 @@ type svCached struct {
 	size   int64
 	groups [][]string
 	known  int // characters the add-on has recorded
-	left   int // of those, ones it saw leave Mogger
+	left   int // of those, ones not in Mogger: left it, in no guild, or in another guild
+	chars  []CharStatus
+}
+
+// CharStatus is where one character on this PC stands with Mogger, as the add-on last saw it.
+type CharStatus struct {
+	Name  string
+	State string // mogger, left, none (in no guild), other (another guild), unknown
+	Guild string // for other
+	At    int64  // when the add-on last saw it log in
+}
+
+// charState reads the add-on's record of one character. Only add-on 1.1.9 and later
+// mark a real departure (leftConfirmed), and 1.1.10 an alt in no guild (notMember).
+// Earlier versions wrote inMogger = false at every logout, because the game drops
+// guild info while logging out; that alone means nothing.
+func charState(e map[string]any) (state, guild string) {
+	in, has := e["inMogger"].(bool)
+	guild = asString(e["guild"])
+	switch {
+	case has && in:
+		return "mogger", guild
+	case e["leftConfirmed"] == true:
+		return "left", ""
+	case e["notMember"] == true:
+		return "none", ""
+	case has && !in && guild != "":
+		return "other", guild
+	}
+	return "unknown", ""
 }
 
 var companionNames = svCache{files: map[string]svCached{}}
@@ -51,6 +80,7 @@ func readNames(file string) svCached {
 		return hit
 	}
 	var groups [][]string
+	var statuses []CharStatus
 	known, left := 0, 0
 	if data, err := os.ReadFile(file); err == nil {
 		if vars, err := ParseSavedVariables(string(data)); err == nil {
@@ -65,10 +95,16 @@ func readNames(file string) svCached {
 			for _, k := range keys {
 				e := asMap(chars[k])
 				known++
-				// Only add-on 1.1.9 and later mark a real departure (leftConfirmed). Earlier
-				// versions wrote inMogger = false at every logout, because the game drops guild
-				// info while logging out; that is ignored.
-				if in, has := e["inMogger"].(bool); has && !in && e["leftConfirmed"] == true {
+				state, guild := charState(e)
+				name := asString(e["display"])
+				if r := asString(e["roster"]); name == "" && r != "" {
+					name = strings.ReplaceAll(r, "-", " ")
+				} else if name == "" {
+					name, _, _ = strings.Cut(k, "-") // Name-Realm
+				}
+				at, _ := e["at"].(float64)
+				statuses = append(statuses, CharStatus{Name: name, State: state, Guild: guild, At: int64(at)})
+				if state == "left" || state == "none" || state == "other" {
 					left++
 					covered[nameKey(k)] = true
 					continue
@@ -97,14 +133,15 @@ func readNames(file string) svCached {
 			}
 		}
 	}
-	out := svCached{mod: fi.ModTime().UnixNano(), size: fi.Size(), groups: groups, known: known, left: left}
+	out := svCached{mod: fi.ModTime().UnixNano(), size: fi.Size(), groups: groups, known: known, left: left, chars: statuses}
 	companionNames.mu.Lock()
 	companionNames.files[file] = out
 	companionNames.mu.Unlock()
 	return out
 }
 
-// LeftGuild is true when Mogger Companion saw every character on this PC leave Mogger.
+// LeftGuild is true when no character on this PC is in Mogger: each left it, or is in no
+// guild or another guild (add-on 1.1.9 and later).
 // Then nothing is synced, not even what was collected before: ClavAI also ends the
 // access, but this stops it on the PC at once.
 func LeftGuild(c *Config) bool {
@@ -180,4 +217,48 @@ func allNames(groups [][]string) []string {
 		out = out[:40]
 	}
 	return out
+}
+
+// CharacterStatuses lists the characters on this PC, last played first.
+func CharacterStatuses(c *Config) []CharStatus {
+	var out []CharStatus
+	for _, folder := range companionFolders(c) {
+		for _, file := range companionSavedFiles(folder) {
+			out = append(out, readNames(file).chars...)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].At > out[j].At })
+	return out
+}
+
+// Describe says it the way people do: "in Mogger", "in no guild", "in Other Guild".
+func (s CharStatus) Describe() string {
+	switch s.State {
+	case "mogger":
+		return "in Mogger"
+	case "left":
+		return "left Mogger"
+	case "none":
+		return "in no guild"
+	case "other":
+		return "in " + s.Guild
+	}
+	return "not checked yet (log in on it once)"
+}
+
+// lastPlayedOutside names the character played most recently, when it isn't in Mogger.
+func lastPlayedOutside(c *Config) (CharStatus, bool) {
+	list := CharacterStatuses(c)
+	if len(list) == 0 || list[0].State == "mogger" || list[0].State == "unknown" {
+		return CharStatus{}, false
+	}
+	return list[0], true
+}
+
+func characterLines(c *Config) string {
+	var lines []string
+	for _, s := range CharacterStatuses(c) {
+		lines = append(lines, s.Name+" · "+s.Describe())
+	}
+	return strings.Join(lines, "\n")
 }

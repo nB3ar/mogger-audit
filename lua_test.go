@@ -188,3 +188,37 @@ func readFile(t *testing.T, p string) string {
 	}
 	return string(b)
 }
+
+func TestCharacterStatusesAndAlts(t *testing.T) {
+	game := filepath.Join(t.TempDir(), "_forever_")
+	sv := filepath.Join(game, "WTF", "Account", "A", "SavedVariables", "MoggerCompanion.lua")
+	for _, d := range []string{filepath.Join(game, "Interface", "AddOns", CompanionAddon), filepath.Dir(sv)} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(sv, []byte(`MoggerCompanionDB = { ["characters"] = {
+		["Triss-Forever"] = { ["key"] = "Triss-Forever", ["roster"] = "Triss-Merigould", ["display"] = "Triss Merigould", ["guild"] = "Mogger", ["inMogger"] = true, ["at"] = 100 },
+		["Zed-Forever"] = { ["key"] = "Zed-Forever", ["display"] = "Zed", ["inMogger"] = false, ["notMember"] = true, ["at"] = 300 },
+		["Bob-Forever"] = { ["key"] = "Bob-Forever", ["display"] = "Bob", ["guild"] = "Other Guild", ["inMogger"] = false, ["at"] = 200 },
+		["Old-Forever"] = { ["key"] = "Old-Forever", ["inMogger"] = false, ["at"] = 50 } } }`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := &Config{WowFolders: []string{game}}
+	got := characterLines(c)
+	want := "Zed · in no guild\nBob · in Other Guild\nTriss Merigould · in Mogger\nOld · not checked yet (log in on it once)"
+	if got != want {
+		t.Fatalf("lines:\n%s\nwant:\n%s", got, want)
+	}
+	if g := characterGroups(c); len(g) != 2 || g[1][0] != "Triss-Merigould" {
+		t.Fatalf("alts outside Mogger are left out, an unchecked one stays: %v", g)
+	}
+	if LeftGuild(c) {
+		t.Fatal("Triss is still in Mogger")
+	}
+	v := StatusView{Headline: "All synced", Tone: "ok"}
+	noteLastPlayed(c, &v)
+	if v.Headline != "Last played outside Mogger" || !strings.Contains(v.Message, "Zed, who is in no guild") {
+		t.Fatalf("view: %+v", v)
+	}
+}
