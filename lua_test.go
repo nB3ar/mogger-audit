@@ -230,3 +230,10 @@ func TestCharacterStatusesAndAlts(t *testing.T) {
 		t.Fatalf("while playing: %+v", v)
 	}
 }
+
+func TestCleanActionKeepsTheLinkCode(t *testing.T) {
+	a := cleanAction(map[string]any{"id": "L-1", "kind": "link", "by": "A-R", "code": "7KQ2MX"})
+	if a["code"] != "7KQ2MX" {
+		t.Fatalf("the Discord link code must reach ClavAI: %#v", a)
+	}
+}
