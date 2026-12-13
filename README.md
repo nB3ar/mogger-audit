@@ -1,4 +1,4 @@
-# Mogger Companion 2.6.5
+# Mogger Companion 2.7.0
 
 (Formerly Mogger Audit. The program file is still `MoggerAudit.exe` and the repository `mogger-audit`, so existing installs and automatic updates carry on.)
 
@@ -21,6 +21,8 @@ It is one program, `MoggerAudit.exe`, with the Mogger crest by the clock. Everyo
 A member key can't upload audit or bank data, can only act for its own characters (one PC per character), takes ranks from the officers' roster instead of trusting the PC, and its new events always wait for an officer's **Approve & Post**.
 
 Every PC also sends the guild list the add-on saves at each /reload and logout (rank, level, class, online and last seen). ClavAI keeps the newest as data; only officers' lists decide access.
+
+**Group Finder contest (2.7.0):** with add-on 2.2.0 and ClavAI 1.19.0, the app also uploads the contest groups the add-on records (`MoggerCompanionDB.contest.records`, every account, each id once, the newest 300 from the last 14 days) with each sync, and writes ClavAI's weekly standings into `ClavAIFeed.lua` as `contest`. Groups ClavAI already has or refused aren't sent again.
 
 While it runs, the app also writes `CompanionApp.lua` into the add-on's folder. The add-on 1.1.4 uses it to know the app is installed; without it, the add-on asks the player once per login to install the app (from https://tinyurl.com/moggercompanion), and that reminder can be turned off in its settings.
 

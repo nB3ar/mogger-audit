@@ -56,8 +56,10 @@ type BridgeState struct {
 	Events           int                     `json:"events"`
 	LastSummary      string                  `json:"lastSummary,omitempty"`
 	RosterSentAt     int64                   `json:"rosterSentAt,omitempty"`
-	SavedAt          int64                   `json:"savedAt,omitempty"` // newest saved-data time already synced
-	Outbox           map[string]int          `json:"outbox,omitempty"`  // statuses of the actions waiting in the add-on, at the last sync
+	SavedAt          int64                   `json:"savedAt,omitempty"`      // newest saved-data time already synced
+	Outbox           map[string]int          `json:"outbox,omitempty"`       // statuses of the actions waiting in the add-on, at the last sync
+	ContestKnown     []string                `json:"contestKnown,omitempty"` // contest group ids ClavAI has or refused
+	ContestSent      int                     `json:"contestSent,omitempty"`  // contest groups sent at the last sync
 }
 
 func (a *App) bridgePath() string { return filepath.Join(a.DataDir, "bridge.json") }
@@ -151,14 +153,17 @@ func cleanAction(v any) map[string]any {
 
 type companionData struct {
 	Actions []map[string]any
-	Roster  map[string]any // newest saved roster, or nil
-	Newest  int64          // newest saved-data file time (Unix seconds)
+	Contest []map[string]any // Group Finder contest records, every account, once per id
+	Roster  map[string]any   // newest saved roster, or nil
+	Newest  int64            // newest saved-data file time (Unix seconds)
 	Files   int
 }
 
 func (a *App) readCompanion(folders []string) companionData {
 	var d companionData
 	seen := map[string]bool{}
+	seenContest := map[string]bool{}
+	nowUnix := a.nowUTC().Unix()
 	rosterAt := int64(0)
 	for _, folder := range folders {
 		for _, file := range companionSavedFiles(folder) {
@@ -183,6 +188,12 @@ func (a *App) readCompanion(folders []string) companionData {
 				if act := cleanAction(raw); act != nil && !seen[act["id"].(string)] {
 					seen[act["id"].(string)] = true
 					d.Actions = append(d.Actions, act)
+				}
+			}
+			for _, raw := range luaValues(asMap(asMap(db["contest"])["records"])) {
+				if rec := cleanContestRecord(raw, nowUnix); rec != nil && !seenContest[rec["id"].(string)] {
+					seenContest[rec["id"].(string)] = true
+					d.Contest = append(d.Contest, rec)
 				}
 			}
 			if r, ok := db["roster"].(map[string]any); ok {
@@ -275,6 +286,14 @@ func (a *App) bridgeStep(c *Config, force bool) {
 	if sendRoster {
 		body["roster"] = data.Roster
 	}
+	known := map[string]bool{}
+	for _, id := range b.ContestKnown {
+		known[id] = true
+	}
+	contest := contestToSend(data.Contest, known)
+	if len(contest) > 0 {
+		body["contestRecords"] = contest
+	}
 	payload, _ := toJSON(body)
 	b.LastTryAt = now.Format(time.RFC3339Nano)
 	r := a.post(strings.TrimRight(c.APIURL, "/")+AddonSyncRoute, token, payload)
@@ -312,6 +331,8 @@ func (a *App) bridgeStep(c *Config, force bool) {
 	if sendRoster {
 		b.RosterSentAt = data.Roster["takenAt"].(int64)
 	}
+	a.noteContestAnswer(b, r.Data, data.Contest)
+	b.ContestSent = len(contest)
 	feed := a.recordResults(b, r.Data, host)
 	written := 0
 	for _, folder := range folders {
@@ -344,7 +365,10 @@ func (a *App) bridgeStep(c *Config, force bool) {
 	if len(data.Actions) > 0 {
 		summary = fmt.Sprintf("%d action(s) sent (%s), ", len(data.Actions), strings.Join(parts, ", ")) + summary
 	}
-	if len(data.Actions) > 0 || events != b.Events || b.LastSummary == "" {
+	if b.ContestSent > 0 {
+		summary += fmt.Sprintf(", %d contest group(s) sent", b.ContestSent)
+	}
+	if len(data.Actions) > 0 || b.ContestSent > 0 || events != b.Events || b.LastSummary == "" {
 		a.Log("Calendar synced: %s. /reload in WoW to see it.", summary)
 	}
 	if sendRoster {
@@ -440,6 +464,10 @@ func (a *App) recordResults(b *BridgeState, resp map[string]any, host string) ma
 	}
 	if l := asMap(resp["links"]); l != nil {
 		feed["links"] = l
+	}
+	// The weekly Group Finder contest standings. None in the answer means none in the feed.
+	if c := asMap(resp["contest"]); c != nil {
+		feed["contest"] = noNulls(c)
 	}
 	return feed
 }
