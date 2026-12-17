@@ -56,10 +56,12 @@ type BridgeState struct {
 	Events           int                     `json:"events"`
 	LastSummary      string                  `json:"lastSummary,omitempty"`
 	RosterSentAt     int64                   `json:"rosterSentAt,omitempty"`
-	SavedAt          int64                   `json:"savedAt,omitempty"`      // newest saved-data time already synced
-	Outbox           map[string]int          `json:"outbox,omitempty"`       // statuses of the actions waiting in the add-on, at the last sync
-	ContestKnown     []string                `json:"contestKnown,omitempty"` // contest group ids ClavAI has or refused
-	ContestSent      int                     `json:"contestSent,omitempty"`  // contest groups sent at the last sync
+	SavedAt          int64                   `json:"savedAt,omitempty"`          // newest saved-data time already synced
+	Outbox           map[string]int          `json:"outbox,omitempty"`           // statuses of the actions waiting in the add-on, at the last sync
+	ContestKnown     []string                `json:"contestKnown,omitempty"`     // contest group ids ClavAI has or refused
+	ContestSent      int                     `json:"contestSent,omitempty"`      // contest groups sent at the last sync
+	AddonUsersHash   string                  `json:"addonUsersHash,omitempty"`   // add-on users list ClavAI last took
+	AddonUsersSentAt string                  `json:"addonUsersSentAt,omitempty"` // when it was sent
 }
 
 func (a *App) bridgePath() string { return filepath.Join(a.DataDir, "bridge.json") }
@@ -152,11 +154,12 @@ func cleanAction(v any) map[string]any {
 }
 
 type companionData struct {
-	Actions []map[string]any
-	Contest []map[string]any // Group Finder contest records, every account, once per id
-	Roster  map[string]any   // newest saved roster, or nil
-	Newest  int64            // newest saved-data file time (Unix seconds)
-	Files   int
+	Actions    []map[string]any
+	Contest    []map[string]any          // Group Finder contest records, every account, once per id
+	AddonUsers map[string]map[string]any // add-on users lists of every account; nil when no add-on keeps one
+	Roster     map[string]any            // newest saved roster, or nil
+	Newest     int64                     // newest saved-data file time (Unix seconds)
+	Files      int
 }
 
 func (a *App) readCompanion(folders []string) companionData {
@@ -189,6 +192,12 @@ func (a *App) readCompanion(folders []string) companionData {
 					seen[act["id"].(string)] = true
 					d.Actions = append(d.Actions, act)
 				}
+			}
+			if users, ok := db["addonUsers"].(map[string]any); ok {
+				if d.AddonUsers == nil {
+					d.AddonUsers = map[string]map[string]any{}
+				}
+				mergeAddonUsers(d.AddonUsers, users)
 			}
 			for _, raw := range luaValues(asMap(asMap(db["contest"])["records"])) {
 				if rec := cleanContestRecord(raw, nowUnix); rec != nil && !seenContest[rec["id"].(string)] {
@@ -294,6 +303,16 @@ func (a *App) bridgeStep(c *Config, force bool) {
 	if len(contest) > 0 {
 		body["contestRecords"] = contest
 	}
+	// The add-on users list, for the welcome bonus: when it changed, or every few hours.
+	var usersHash string
+	if data.AddonUsers != nil {
+		users := addonUsersToSend(data.AddonUsers)
+		usersHash = addonUsersHash(users)
+		last, _ := time.Parse(time.RFC3339Nano, b.AddonUsersSentAt)
+		if usersHash != b.AddonUsersHash || now.Sub(last) >= addonUsersResend {
+			body["addonUsers"] = users
+		}
+	}
 	payload, _ := toJSON(body)
 	b.LastTryAt = now.Format(time.RFC3339Nano)
 	r := a.post(strings.TrimRight(c.APIURL, "/")+AddonSyncRoute, token, payload)
@@ -330,6 +349,9 @@ func (a *App) bridgeStep(c *Config, force bool) {
 	b.LastSyncAt, b.SavedAt = b.LastTryAt, data.Newest
 	if sendRoster {
 		b.RosterSentAt = data.Roster["takenAt"].(int64)
+	}
+	if _, sent := body["addonUsers"]; sent {
+		b.AddonUsersHash, b.AddonUsersSentAt = usersHash, b.LastTryAt
 	}
 	a.noteContestAnswer(b, r.Data, data.Contest)
 	b.ContestSent = len(contest)
@@ -468,6 +490,15 @@ func (a *App) recordResults(b *BridgeState, resp map[string]any, host string) ma
 	// The weekly Group Finder contest standings. None in the answer means none in the feed.
 	if c := asMap(resp["contest"]); c != nil {
 		feed["contest"] = noNulls(c)
+	}
+	// Mogger points (ClavAI 1.21.0), and the point values ClavAI sends only to officers'
+	// PCs. None in the answer means none in the feed, so a PC that stops being an
+	// officer's loses pointRules at its next sync. pointRules is never shown or logged.
+	if p := asMap(resp["points"]); p != nil {
+		feed["points"] = noNulls(p)
+	}
+	if p := asMap(resp["pointRules"]); p != nil {
+		feed["pointRules"] = noNulls(p)
 	}
 	return feed
 }
