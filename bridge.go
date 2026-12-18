@@ -111,7 +111,7 @@ func companionSavedFiles(folder string) []string {
 var (
 	bridgeIntFields = []string{"startsAt", "duration", "rankIndex", "minLevel", "maxLevel", "capacity", "level", "at", "groupNumber"}
 	bridgeStrFields = []string{"id", "kind", "by", "byName", "guild", "rankName", "eventType", "title", "location", "description",
-		"dungeon", "eventId", "status", "addonVersion", "relayedBy", "role", "op", "key", "code"}
+		"dungeon", "eventId", "status", "addonVersion", "relayedBy", "role", "op", "key", "code", "tier", "reason"}
 )
 
 func luaInt(v any) (int64, bool) {
