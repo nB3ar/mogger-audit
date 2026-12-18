@@ -34,6 +34,19 @@ func cleanAddonUser(raw any) map[string]any {
 	if n, ok := luaInt(row["seenAt"]); ok {
 		out["seenAt"] = n
 	}
+	// Officer add-on versions (add-on 2.9.4). false means not installed, so it is kept.
+	if m, ok := row["addons"].(map[string]any); ok {
+		addons := map[string]any{}
+		for _, k := range []string{"mbos", "mms", "mmsv"} {
+			switch v := m[k].(type) {
+			case string, bool:
+				addons[k] = v
+			}
+		}
+		if at, ok := luaInt(row["addonsAt"]); ok && len(addons) > 0 {
+			out["addons"], out["addonsAt"] = addons, at
+		}
+	}
 	return out
 }
 
