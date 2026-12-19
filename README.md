@@ -1,4 +1,4 @@
-# Mogger Companion 2.8.2
+# Mogger Companion 2.7.3
 
 (Formerly Mogger Audit. The program file is still `MoggerAudit.exe` and the repository `mogger-audit`, so existing installs and automatic updates carry on.)
 
@@ -29,6 +29,8 @@ Every PC also sends the guild list the add-on saves at each /reload and logout (
 **Officer add-on versions (2.8.1):** with add-on 2.9.4 and ClavAI 1.26.0, each add-on users entry also carries `addons` (the `mbos`, `mms` and `mmsv` versions, where `false` means not installed) and `addonsAt`, for the website's officer dashboard. Entries from older add-ons have neither field, and nothing is added for them.
 
 **Commendations (2.8.2):** the app now sends the `tier` and `reason` fields of the add-on's `commend` actions (add-on 2.6.0, ClavAI 1.22.0). Before this, ClavAI refused every in-game commendation because `tier` was missing.
+
+**Fields pass through (2.7.3):** every field of an outbox action now goes to ClavAI as it is, and every field of the sync answer goes into `ClavAIFeed.lua` as it is, except sync bookkeeping (`ok`, `results`, `calendar` and the contest receipts) and the retired `promotion`. This brings in `donations` for the add-on's Donors tab (2.10.0), and later fields need no app update. A field ClavAI stops sending disappears from the feed at the next sync. (Release tags now set the version: 2.8.0 to 2.8.2 above shipped as tags v2.7.1 and v2.7.2.)
 
 While it runs, the app also writes `CompanionApp.lua` into the add-on's folder. The add-on 1.1.4 uses it to know the app is installed; without it, the add-on asks the player once per login to install the app (from https://tinyurl.com/moggercompanion), and that reminder can be turned off in its settings.
 

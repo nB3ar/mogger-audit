@@ -63,9 +63,12 @@ func TestToLuaRoundTrip(t *testing.T) {
 	}
 }
 
-func TestCleanActionKeepsKnownFields(t *testing.T) {
-	a := cleanAction(map[string]any{"id": "x-1", "kind": "policy", "by": "A-R", "target": 4.0, "rankIndex": 2.4, "secret": "drop", "title": 5.0})
-	want := map[string]any{"id": "x-1", "kind": "policy", "by": "A-R", "target": int64(4), "rankIndex": int64(2)}
+func TestCleanActionFields(t *testing.T) {
+	// Known fields keep their types (a number title is dropped); other fields pass through.
+	a := cleanAction(map[string]any{"id": "x-1", "kind": "policy", "by": "A-R", "target": 4.0, "rankIndex": 2.4, "extra": "kept", "title": 5.0,
+		"list": map[string]any{"1": "a", "2": 2.0}, "obj": map[string]any{"x": 1.5}})
+	want := map[string]any{"id": "x-1", "kind": "policy", "by": "A-R", "target": int64(4), "rankIndex": int64(2), "extra": "kept",
+		"list": []any{"a", int64(2)}, "obj": map[string]any{"x": 1.5}}
 	if !reflect.DeepEqual(a, want) {
 		t.Fatalf("%#v", a)
 	}

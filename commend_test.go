@@ -2,8 +2,8 @@ package main
 
 import "testing"
 
-// Commendations (add-on 2.6.0, ClavAI 1.22.0) keep tier and reason. Fields the app
-// doesn't know are still left out.
+// Commendations (add-on 2.6.0, ClavAI 1.22.0) keep tier and reason, and any other
+// field the add-on adds later goes up as it is.
 func TestCommendKeepsTierAndReason(t *testing.T) {
 	cs := newContestServer(t)
 	game := contestFolder(t, map[string]string{
@@ -34,9 +34,7 @@ func TestCommendKeepsTierAndReason(t *testing.T) {
 	if act["by"] != "Psl-Gød" || act["rankIndex"] != 0.0 || act["level"] != 27.0 || act["at"] != 1797633000.0 {
 		t.Fatalf("common fields: %v", act)
 	}
-	for _, k := range []string{"future", "weight", "nested"} {
-		if _, has := act[k]; has {
-			t.Fatalf("unknown field %s sent: %v", k, act)
-		}
+	if act["future"] != true || act["weight"] != 1.5 || len(asList(act["nested"])) != 2 {
+		t.Fatalf("other fields pass through: %v", act)
 	}
 }

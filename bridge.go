@@ -150,7 +150,63 @@ func cleanAction(v any) map[string]any {
 			out["target"] = n
 		}
 	}
+	// Every other field goes up as it is, so a new action field reaches ClavAI without
+	// an app update. Known fields with the wrong type are still left out.
+	for k, v := range t {
+		if _, done := out[k]; done || k == "" || knownActionField[k] {
+			continue
+		}
+		if j, ok := luaToJSON(v); ok {
+			out[k] = j
+		}
+	}
 	return out
+}
+
+var knownActionField = func() map[string]bool {
+	m := map[string]bool{"target": true}
+	for _, k := range bridgeStrFields {
+		m[k] = true
+	}
+	for _, k := range bridgeIntFields {
+		m[k] = true
+	}
+	return m
+}()
+
+// luaToJSON turns a saved Lua value into its JSON form: whole numbers as integers,
+// tables with keys 1..n as lists, other tables as objects.
+func luaToJSON(v any) (any, bool) {
+	switch x := v.(type) {
+	case string, bool:
+		return x, true
+	case float64:
+		if math.IsNaN(x) || math.IsInf(x, 0) {
+			return nil, false
+		}
+		if x == math.Trunc(x) && math.Abs(x) < 1<<53 {
+			return int64(x), true
+		}
+		return x, true
+	case map[string]any:
+		if list := luaArray(x); len(list) > 0 && len(list) == len(x) {
+			out := make([]any, 0, len(list))
+			for _, item := range list {
+				if j, ok := luaToJSON(item); ok {
+					out = append(out, j)
+				}
+			}
+			return out, true
+		}
+		out := map[string]any{}
+		for k, item := range x {
+			if j, ok := luaToJSON(item); ok {
+				out[k] = j
+			}
+		}
+		return out, true
+	}
+	return nil, false
 }
 
 type companionData struct {
@@ -500,7 +556,24 @@ func (a *App) recordResults(b *BridgeState, resp map[string]any, host string) ma
 	if p := asMap(resp["pointRules"]); p != nil {
 		feed["pointRules"] = noNulls(p)
 	}
+	// Any other field ClavAI adds (donations, and whatever comes next) is copied as it
+	// is, so a new feature needs no app update. Absent in the answer means absent here.
+	for k, v := range resp {
+		if feedSkip[k] || v == nil {
+			continue
+		}
+		if _, set := feed[k]; !set {
+			feed[k] = noNulls(v)
+		}
+	}
 	return feed
+}
+
+// feedSkip lists answer fields that aren't for the game: sync bookkeeping, fields the
+// app rewrites above, and the retired gold promotion field.
+var feedSkip = map[string]bool{
+	"ok": true, "error": true, "message": true, "calendar": true, "results": true, "policy": true,
+	"contestReceived": true, "contestRejected": true, "promotion": true,
 }
 
 func writeFeed(folder string, feed map[string]any) error {
