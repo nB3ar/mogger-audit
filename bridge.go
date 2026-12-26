@@ -18,6 +18,8 @@ package main
 // officers' rosters decide members' access (member.go).
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -30,11 +32,12 @@ import (
 )
 
 const (
-	AddonSyncRoute    = "/api/v1/addon/sync"
-	CompanionAddon    = "MoggerCompanion"
-	BridgeEvery       = 60 * time.Second
-	bridgeKeepResults = 7 * 24 * time.Hour
-	maxBridgeActions  = 200
+	AddonSyncRoute     = "/api/v1/addon/sync"
+	CompanionAddon     = "MoggerCompanion"
+	BridgeEvery        = 60 * time.Second
+	pcCharactersResend = 24 * time.Hour
+	bridgeKeepResults  = 7 * 24 * time.Hour
+	maxBridgeActions   = 200
 )
 
 type bridgeResult struct {
@@ -46,22 +49,24 @@ type bridgeResult struct {
 
 // BridgeState is the calendar sync's own record, kept in bridge.json.
 type BridgeState struct {
-	SourceInstanceID string                  `json:"sourceInstanceId"`
-	Results          map[string]bridgeResult `json:"results"`
-	LastSyncAt       string                  `json:"lastSyncAt,omitempty"`
-	LastTryAt        string                  `json:"lastTryAt,omitempty"`
-	LastError        string                  `json:"lastError,omitempty"`
-	Failures         int                     `json:"failures,omitempty"`
-	NextTry          string                  `json:"nextTry,omitempty"`
-	Events           int                     `json:"events"`
-	LastSummary      string                  `json:"lastSummary,omitempty"`
-	RosterSentAt     int64                   `json:"rosterSentAt,omitempty"`
-	SavedAt          int64                   `json:"savedAt,omitempty"`          // newest saved-data time already synced
-	Outbox           map[string]int          `json:"outbox,omitempty"`           // statuses of the actions waiting in the add-on, at the last sync
-	ContestKnown     []string                `json:"contestKnown,omitempty"`     // contest group ids ClavAI has or refused
-	ContestSent      int                     `json:"contestSent,omitempty"`      // contest groups sent at the last sync
-	AddonUsersHash   string                  `json:"addonUsersHash,omitempty"`   // add-on users list ClavAI last took
-	AddonUsersSentAt string                  `json:"addonUsersSentAt,omitempty"` // when it was sent
+	SourceInstanceID   string                  `json:"sourceInstanceId"`
+	Results            map[string]bridgeResult `json:"results"`
+	LastSyncAt         string                  `json:"lastSyncAt,omitempty"`
+	LastTryAt          string                  `json:"lastTryAt,omitempty"`
+	LastError          string                  `json:"lastError,omitempty"`
+	Failures           int                     `json:"failures,omitempty"`
+	NextTry            string                  `json:"nextTry,omitempty"`
+	Events             int                     `json:"events"`
+	LastSummary        string                  `json:"lastSummary,omitempty"`
+	RosterSentAt       int64                   `json:"rosterSentAt,omitempty"`
+	SavedAt            int64                   `json:"savedAt,omitempty"`            // newest saved-data time already synced
+	Outbox             map[string]int          `json:"outbox,omitempty"`             // statuses of the actions waiting in the add-on, at the last sync
+	ContestKnown       []string                `json:"contestKnown,omitempty"`       // contest group ids ClavAI has or refused
+	ContestSent        int                     `json:"contestSent,omitempty"`        // contest groups sent at the last sync
+	AddonUsersHash     string                  `json:"addonUsersHash,omitempty"`     // add-on users list ClavAI last took
+	AddonUsersSentAt   string                  `json:"addonUsersSentAt,omitempty"`   // when it was sent
+	PCCharactersHash   string                  `json:"pcCharactersHash,omitempty"`   // characters on this PC ClavAI last took (officer keys)
+	PCCharactersSentAt string                  `json:"pcCharactersSentAt,omitempty"` // when they were sent
 }
 
 func (a *App) bridgePath() string { return filepath.Join(a.DataDir, "bridge.json") }
@@ -369,6 +374,21 @@ func (a *App) bridgeStep(c *Config, force bool) {
 			body["addonUsers"] = users
 		}
 	}
+	// Every character on an officer's PC, so ClavAI can credit alts to whoever plays here:
+	// when the list changed, and once a day to show the PC is still in use. Members' PCs
+	// report theirs in memberStep.
+	var pcHash string
+	if officer {
+		if groups := characterGroups(c); len(groups) > 0 {
+			raw, _ := toJSON(groups)
+			sum := sha256.Sum256(raw)
+			pcHash = hex.EncodeToString(sum[:])
+			last, _ := time.Parse(time.RFC3339Nano, b.PCCharactersSentAt)
+			if pcHash != b.PCCharactersHash || now.Sub(last) >= pcCharactersResend {
+				body["pcCharacters"] = groups
+			}
+		}
+	}
 	payload, _ := toJSON(body)
 	b.LastTryAt = now.Format(time.RFC3339Nano)
 	r := a.post(strings.TrimRight(c.APIURL, "/")+AddonSyncRoute, token, payload)
@@ -408,6 +428,9 @@ func (a *App) bridgeStep(c *Config, force bool) {
 	}
 	if _, sent := body["addonUsers"]; sent {
 		b.AddonUsersHash, b.AddonUsersSentAt = usersHash, b.LastTryAt
+	}
+	if _, sent := body["pcCharacters"]; sent {
+		b.PCCharactersHash, b.PCCharactersSentAt = pcHash, b.LastTryAt
 	}
 	a.noteContestAnswer(b, r.Data, data.Contest)
 	b.ContestSent = len(contest)

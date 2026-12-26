@@ -1,4 +1,4 @@
-# Mogger Companion 2.7.3
+# Mogger Companion 2.7.4
 
 (Formerly Mogger Audit. The program file is still `MoggerAudit.exe` and the repository `mogger-audit`, so existing installs and automatic updates carry on.)
 
@@ -31,6 +31,8 @@ Every PC also sends the guild list the add-on saves at each /reload and logout (
 **Commendations (2.8.2):** the app now sends the `tier` and `reason` fields of the add-on's `commend` actions (add-on 2.6.0, ClavAI 1.22.0). Before this, ClavAI refused every in-game commendation because `tier` was missing.
 
 **Fields pass through (2.7.3):** every field of an outbox action now goes to ClavAI as it is, and every field of the sync answer goes into `ClavAIFeed.lua` as it is, except sync bookkeeping (`ok`, `results`, `calendar` and the contest receipts) and the retired `promotion`. This brings in `donations` for the add-on's Donors tab (2.10.0), and later fields need no app update. A field ClavAI stops sending disappears from the feed at the next sync. (Release tags now set the version: 2.8.0 to 2.8.2 above shipped as tags v2.7.1 and v2.7.2.)
+
+**Alts by PC (2.7.4):** with ClavAI 1.38.0, a PC with an officer key sends the characters on it as `pcCharacters`, one list per character with every name it goes by (at most 40 characters). ClavAI uses it to count an officer's alts toward their weekly targets. It goes up when the list changes, and once a day. Before this, PCs set up with a key by hand never reported their characters. Members' PCs already report theirs when they get calendar access, and don't send this field.
 
 While it runs, the app also writes `CompanionApp.lua` into the add-on's folder. The add-on 1.1.4 uses it to know the app is installed; without it, the add-on asks the player once per login to install the app (from https://tinyurl.com/moggercompanion), and that reminder can be turned off in its settings.
 
@@ -120,6 +122,7 @@ The log is at `%LOCALAPPDATA%\MoggerAudit\companion.log`.
 - It refuses to send them over plain `http://`, except to this PC for testing.
 - It holds no Discord token, no ClavAI admin login and no Discord permissions. An officer key can only add audit records and sync the calendar; a member key can only sync the calendar.
 - It connects only to your ClavAI address, and to GitHub to check for and download updates.
+- It tells ClavAI which characters share this PC, on officers' and members' PCs. Characters the add-on has recorded as outside Mogger are left out. For an officer's PC, ClavAI drops the list 60 days after the PC last sent it, or as soon as its key is revoked.
 - It reads the MMS, Bank OS and Mogger Companion SavedVariables files. It writes only `AuditAck.lua` for MMS, `ClavAIFeed.lua` for Mogger Companion, its own folder, and one value under the current user's Windows startup key.
 
 ## Changes from the 1.4.2 script

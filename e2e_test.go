@@ -47,6 +47,7 @@ func startClavAI(t *testing.T) *clavai {
 		"GUILD_BANK_DATA_PATH="+filepath.Join(data, "guild-bank.json"),
 		"GUILD_BANK_INVENTORY_DATA_PATH="+filepath.Join(data, "guild-bank-inventory.json"),
 		"COMPANION_DEVICES_PATH="+filepath.Join(data, "companion-devices.json"),
+		"COMPANION_PCS_PATH="+filepath.Join(data, "companion-pcs.json"),
 		"COMPANION_MEMBERS_PATH="+filepath.Join(data, "companion-members.json"), "GUILD_ROSTER_PATH="+filepath.Join(data, "guild-roster.json"),
 		"ADDON_BRIDGE_ENABLED=true", "ADDON_BRIDGE_DATA_PATH="+filepath.Join(data, "addon-bridge.json"),
 		"GUILD_EVENTS_DATA_PATH="+filepath.Join(data, "guild-events.json"), "DUNGEON_DATA_PATH="+filepath.Join(data, "dungeon.json"),
@@ -513,4 +514,63 @@ MoggerCompanionDB = {
 	if a.Status != "pending_approval" || a.RankIndex == nil || *a.RankIndex != 5 {
 		t.Fatalf("action signed with the name-realm form: %+v", a)
 	}
+}
+
+// Alts by PC (ClavAI 1.38.0): a PC with a key set up by hand, so with no join request,
+// still tells ClavAI which characters are on it.
+func TestEndToEndPCCharacters(t *testing.T) {
+	cl := startClavAI(t)
+	if _, err := os.Stat(filepath.Join(os.Getenv("CLAVAI_DIR"), "src", "companion-pcs.js")); err != nil {
+		t.Skip("this ClavAI is older than 1.38.0")
+	}
+	oldURL := DefaultAPIURL
+	DefaultAPIURL = cl.api
+	defer func() { DefaultAPIURL = oldURL }()
+	t.Setenv("MOGGER_AUDIT_TOKEN", "")
+
+	// Get a real officer key, then use it by hand on another PC.
+	og := companionFolder(t, "Thrall")
+	if err := os.MkdirAll(bankAddonDir(og), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	first := NewApp(filepath.Join(t.TempDir(), "first"))
+	first.FindWowFolders = func() []string { return []string{og} }
+	first.Pass(false)
+	cl.do(t, "approve")
+	first.Pass(true)
+	c, _ := first.LoadConfig()
+	key, err := first.token(c)
+	if err != nil || key == "" {
+		t.Fatalf("no key: %v", err)
+	}
+
+	game := contestFolder(t, map[string]string{"ACCT1": pcSaved(pcTriss + pcCirilla + pcOutsider)})
+	t.Setenv("MOGGER_AUDIT_TOKEN", key)
+	hand := NewApp(filepath.Join(t.TempDir(), "hand"))
+	hand.bridgeStep(&Config{APIURL: cl.api, WowFolders: []string{game}}, true)
+	b := hand.LoadBridge()
+	if hand.LoadEnrollment().RequestID != "" || b.LastError != "" || b.PCCharactersHash == "" {
+		t.Fatalf("hand-keyed PC: %+v", b)
+	}
+	data, err := os.ReadFile(filepath.Join(cl.data, "companion-pcs.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var store struct {
+		PCs map[string]struct {
+			Characters [][]string `json:"characters"`
+		} `json:"pcs"`
+	}
+	if err := json.Unmarshal(data, &store); err != nil {
+		t.Fatal(err)
+	}
+	for id, pc := range store.PCs {
+		if strings.HasSuffix(id, "|"+b.SourceInstanceID) {
+			if got := fmt.Sprint(pc.Characters); got != "[[Cirilla-The Cirilla-CAMWOWUS2Realm3PvE] [Triss-Merigould Triss-CAMWOWUS2Realm3PvE]]" {
+				t.Fatalf("stored: %s", got)
+			}
+			return
+		}
+	}
+	t.Fatalf("ClavAI kept nothing for this PC: %s", data)
 }
