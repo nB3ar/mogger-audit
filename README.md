@@ -1,8 +1,8 @@
-# Mogger Companion 2.7.4
+# Mogger Companion 2.7.5
 
 (Formerly Mogger Audit. The program file is still `MoggerAudit.exe` and the repository `mogger-audit`, so existing installs and automatic updates carry on.)
 
-Connects the Mogger add-ons to ClavAI and Discord:
+Connects the Mogger add-ons to Mogbot and Discord:
 
 - **For every member:** syncs the Mogger Companion guild calendar. New events, RSVPs and dungeon signups made in game go to Discord, and the Discord calendar comes back into the game. This replaces the separate Mogger Companion Bridge (Node.js).
 - **For officers:** also uploads guild audit events, member counts and daily chat totals from Mogger Management System (MMS 4.2.1 or later), plus the Mogger Bank OS ledger and inventory snapshots.
@@ -20,19 +20,21 @@ It is one program, `MoggerAudit.exe`, with the Mogger crest by the clock. Everyo
 
 A member key can't upload audit or bank data, can only act for its own characters (one PC per character), takes ranks from the officers' roster instead of trusting the PC, and its new events always wait for an officer's **Approve & Post**.
 
-Every PC also sends the guild list the add-on saves at each /reload and logout (rank, level, class, online and last seen). ClavAI keeps the newest as data; only officers' lists decide access.
+Every PC also sends the guild list the add-on saves at each /reload and logout (rank, level, class, online and last seen). Mogbot keeps the newest as data; only officers' lists decide access.
 
-**Group Finder contest (2.7.0):** with add-on 2.2.0 and ClavAI 1.19.0, the app also uploads the contest groups the add-on records (`MoggerCompanionDB.contest.records`, every account, each id once, the newest 300 from the last 14 days) with each sync, and writes ClavAI's weekly standings into `ClavAIFeed.lua` as `contest`. Groups ClavAI already has or refused aren't sent again.
+**Group Finder contest (2.7.0):** with add-on 2.2.0 and Mogbot 1.19.0, the app also uploads the contest groups the add-on records (`MoggerCompanionDB.contest.records`, every account, each id once, the newest 300 from the last 14 days) with each sync, and writes Mogbot's weekly standings into `ClavAIFeed.lua` as `contest`. Groups Mogbot already has or refused aren't sent again.
 
-**Mogger points (2.8.0):** with ClavAI 1.21.0 and add-on 2.5.0, the app uploads the add-on users list (`MoggerCompanionDB.addonUsers`, every account merged by character with the newer `seenAt` kept, at most the newest 3,000) as `addonUsers` when it changes, and at least every 6 hours, for the one-time welcome bonus. It copies `points` from each sync answer into `ClavAIFeed.lua` for the Promotion tab. Officers' PCs also get `pointRules`, which the app writes into the feed only and never shows or logs. When ClavAI sends either field no longer, the feed drops it. The earlier gold `promotion` field is no longer written.
+**Mogger points (2.8.0):** with Mogbot 1.21.0 and add-on 2.5.0, the app uploads the add-on users list (`MoggerCompanionDB.addonUsers`, every account merged by character with the newer `seenAt` kept, at most the newest 3,000) as `addonUsers` when it changes, and at least every 6 hours, for the one-time welcome bonus. It copies `points` from each sync answer into `ClavAIFeed.lua` for the Promotion tab. Officers' PCs also get `pointRules`, which the app writes into the feed only and never shows or logs. When Mogbot sends either field no longer, the feed drops it. The earlier gold `promotion` field is no longer written.
 
-**Officer add-on versions (2.8.1):** with add-on 2.9.4 and ClavAI 1.26.0, each add-on users entry also carries `addons` (the `mbos`, `mms` and `mmsv` versions, where `false` means not installed) and `addonsAt`, for the website's officer dashboard. Entries from older add-ons have neither field, and nothing is added for them.
+**Officer add-on versions (2.8.1):** with add-on 2.9.4 and Mogbot 1.26.0, each add-on users entry also carries `addons` (the `mbos`, `mms` and `mmsv` versions, where `false` means not installed) and `addonsAt`, for the website's officer dashboard. Entries from older add-ons have neither field, and nothing is added for them.
 
-**Commendations (2.8.2):** the app now sends the `tier` and `reason` fields of the add-on's `commend` actions (add-on 2.6.0, ClavAI 1.22.0). Before this, ClavAI refused every in-game commendation because `tier` was missing.
+**Commendations (2.8.2):** the app now sends the `tier` and `reason` fields of the add-on's `commend` actions (add-on 2.6.0, Mogbot 1.22.0). Before this, Mogbot refused every in-game commendation because `tier` was missing.
 
-**Fields pass through (2.7.3):** every field of an outbox action now goes to ClavAI as it is, and every field of the sync answer goes into `ClavAIFeed.lua` as it is, except sync bookkeeping (`ok`, `results`, `calendar` and the contest receipts) and the retired `promotion`. This brings in `donations` for the add-on's Donors tab (2.10.0), and later fields need no app update. A field ClavAI stops sending disappears from the feed at the next sync. (Release tags now set the version: 2.8.0 to 2.8.2 above shipped as tags v2.7.1 and v2.7.2.)
+**Fields pass through (2.7.3):** every field of an outbox action now goes to Mogbot as it is, and every field of the sync answer goes into `ClavAIFeed.lua` as it is, except sync bookkeeping (`ok`, `results`, `calendar` and the contest receipts) and the retired `promotion`. This brings in `donations` for the add-on's Donors tab (2.10.0), and later fields need no app update. A field Mogbot stops sending disappears from the feed at the next sync. (Release tags now set the version: 2.8.0 to 2.8.2 above shipped as tags v2.7.1 and v2.7.2.)
 
-**Alts by PC (2.7.4):** with ClavAI 1.38.0, a PC with an officer key sends the characters on it as `pcCharacters`, one list per character with every name it goes by (at most 40 characters). ClavAI uses it to count an officer's alts toward their weekly targets. It goes up when the list changes, and once a day. Before this, PCs set up with a key by hand never reported their characters. Members' PCs already report theirs when they get calendar access, and don't send this field.
+**Alts by PC (2.7.4):** with Mogbot 1.38.0, a PC with an officer key sends the characters on it as `pcCharacters`, one list per character with every name it goes by (at most 40 characters). Mogbot uses it to count an officer's alts toward their weekly targets. It goes up when the list changes, and once a day. Before this, PCs set up with a key by hand never reported their characters. Members' PCs already report theirs when they get calendar access, and don't send this field.
+
+**Mogbot (2.7.5):** ClavAI is now called Mogbot, and the app says so everywhere. Only the wording changed. The add-on's `ClavAIFeed.lua` file and the `MOGGER_CLAVAI_URL` build setting keep their names, and so do keys and settings on every PC. "Mogbot" versions in this file that predate the rename are ClavAI versions.
 
 While it runs, the app also writes `CompanionApp.lua` into the add-on's folder. The add-on 1.1.4 uses it to know the app is installed; without it, the add-on asks the player once per login to install the app (from https://tinyurl.com/moggercompanion), and that reminder can be turned off in its settings.
 
@@ -56,7 +58,7 @@ Install Mogger Companion 1.1.4 or later too: officers' PCs send the guild roster
 On its own, it:
 - copies itself to `%LOCALAPPDATA%\MoggerAudit` and starts with Windows
 - finds your WoW folders with Mogger Management System or Mogger Bank OS, including `_retail_`, `_classic_` and `_forever_`, and looks again every 10 minutes in case you install an addon later
-- asks ClavAI to join. An administrator approves your PC in Discord, and it starts uploading. Nothing is lost while it waits: records collect on your PC and go up once approved.
+- asks Mogbot to join. An administrator approves your PC in Discord, and it starts uploading. Nothing is lost while it waits: records collect on your PC and go up once approved.
 - turns off the old script version if it is still set to start with Windows
 
 ## The tray icon
@@ -67,7 +69,7 @@ Click the crest by the clock for the status window. It says in plain words what 
 - **Request officer access...**: members' PCs only. Asks an administrator in Discord; calendar access keeps working meanwhile.
 - **Ask to join again**: only shown after a request was declined or access removed
 - **Sync an MMS export file...** (officers): the manual fallback. Type `/mms audit export` in game, save the text as a `.json` file, and choose it.
-- **Retry rejected**: send records ClavAI refused again, after your admin fixes the cause.
+- **Retry rejected**: send records Mogbot refused again, after your admin fixes the cause.
 - **Check for updates**, **Install updates automatically** (on by default)
 - **Open log**, **Settings...**, **Start with Windows**, **Uninstall...**, **Quit**
 
@@ -92,10 +94,10 @@ Member keys need a roster: until an officer's Mogger Audit 2.4.1 with Mogger Com
 
 1. MMS and Bank OS save their data when you log out or type `/reload`. WoW writes addon data only at those moments.
 2. The companion sees the saved files change, copies new records into its outbox on disk, and uploads them.
-3. ClavAI answers with the records it stored and the ones it already had. Only those count as confirmed.
+3. Mogbot answers with the records it stored and the ones it already had. Only those count as confirmed.
 4. It writes MMS confirmations to `AuditAck.lua` in the MMS addon folder. MMS reads it at the next login or `/reload`.
 
-Nothing is lost if ClavAI is down, your internet drops or the PC restarts. Waiting records stay in the outbox and retry on their own: after 1 minute, then longer, up to 1 hour between tries.
+Nothing is lost if Mogbot is down, your internet drops or the PC restarts. Waiting records stay in the outbox and retry on their own: after 1 minute, then longer, up to 1 hour between tries.
 
 ## Updates
 
@@ -107,30 +109,30 @@ To install updates yourself instead, untick **Install updates automatically**. I
 
 | Status says | Meaning | Fix |
 |---|---|---|
-| can't reach ClavAI | ClavAI or your internet is down | Nothing. It retries. |
+| can't reach Mogbot | Mogbot or your internet is down | Nothing. It retries. |
 | Access removed | An administrator revoked this PC | Ask in Discord. Once unblocked, use **Ask to join again**. |
-| refused this guild (403) | ClavAI accepts another guild key | Tell your ClavAI admin. |
-| switched off (503) | Audit uploads are off in ClavAI | Tell your ClavAI admin. |
-| Rejected by ClavAI | ClavAI refused one record as invalid | It's kept aside. Send the Status text to your ClavAI admin, then **Retry rejected** after the fix. |
+| refused this guild (403) | Mogbot accepts another guild key | Tell your Mogbot admin. |
+| switched off (503) | Audit uploads are off in Mogbot | Tell your Mogbot admin. |
+| Rejected by Mogbot | Mogbot refused one record as invalid | It's kept aside. Send the Status text to your Mogbot admin, then **Retry rejected** after the fix. |
 
 The log is at `%LOCALAPPDATA%\MoggerAudit\companion.log`.
 
 ## Security
 
-- Each PC gets its own key, issued by ClavAI only after an administrator approves it, and revocable at any time. No key is built into the app.
+- Each PC gets its own key, issued by Mogbot only after an administrator approves it, and revocable at any time. No key is built into the app.
 - The key, and the secret the PC proves itself with, are encrypted with Windows' own per-user protection (DPAPI). Only your Windows account on this PC can read them.
 - It refuses to send them over plain `http://`, except to this PC for testing.
-- It holds no Discord token, no ClavAI admin login and no Discord permissions. An officer key can only add audit records and sync the calendar; a member key can only sync the calendar.
-- It connects only to your ClavAI address, and to GitHub to check for and download updates.
-- It tells ClavAI which characters share this PC, on officers' and members' PCs. Characters the add-on has recorded as outside Mogger are left out. For an officer's PC, ClavAI drops the list 60 days after the PC last sent it, or as soon as its key is revoked.
+- It holds no Discord token, no Mogbot admin login and no Discord permissions. An officer key can only add audit records and sync the calendar; a member key can only sync the calendar.
+- It connects only to your Mogbot address, and to GitHub to check for and download updates.
+- It tells Mogbot which characters share this PC, on officers' and members' PCs. Characters the add-on has recorded as outside Mogger are left out. For an officer's PC, Mogbot drops the list 60 days after the PC last sent it, or as soon as its key is revoked.
 - It reads the MMS, Bank OS and Mogger Companion SavedVariables files. It writes only `AuditAck.lua` for MMS, `ClavAIFeed.lua` for Mogger Companion, its own folder, and one value under the current user's Windows startup key.
 
 ## Changes from the 1.4.2 script
 
 - One exe with a tray icon and a settings window replaces PowerShell and the `.cmd` files.
 - It also finds WoW where Battle.net installed it, not only in the usual folders.
-- A single record ClavAI still refuses as too large (HTTP 413) is set aside, as other rejected records are. The script sent it again without pause.
-- It keeps its own folder, `%LOCALAPPDATA%\MoggerAudit`. The script's folder is left as it was. Records the script already uploaded may go once more. ClavAI recognizes them as already stored.
+- A single record Mogbot still refuses as too large (HTTP 413) is set aside, as other rejected records are. The script sent it again without pause.
+- It keeps its own folder, `%LOCALAPPDATA%\MoggerAudit`. The script's folder is left as it was. Records the script already uploaded may go once more. Mogbot recognizes them as already stored.
 
 ## Building from source
 

@@ -176,7 +176,7 @@ func setAutostartIfOn(exe string) error {
 // firstRun shows setup, installs, and turns on starting with Windows.
 func firstRun(a *App) bool {
 	messageBox(0, "Welcome to "+AppName+".\n\nIt keeps the Mogger guild calendar in WoW in sync with Discord, and for officers also syncs "+
-		"Mogger Management System and Mogger Bank OS data to ClavAI. You need the ClavAI address from your ClavAI admin.", AppName, MB_ICONINFORMATION)
+		"Mogger Management System and Mogger Bank OS data to Mogbot. You need the Mogbot address from your Mogbot admin.", AppName, MB_ICONINFORMATION)
 	return applySettings(a, 0, nil)
 }
 
@@ -216,9 +216,9 @@ func applySettings(a *App, owner uintptr, old *Config) bool {
 		_ = os.Remove(a.enrollPath()) // a join request belongs to one ClavAI; ask the new one afresh
 	}
 
-	msg := "ClavAI answered. The connection works."
+	msg := "Mogbot answered. The connection works."
 	if err := a.Health(c.APIURL); err != nil {
-		msg = "ClavAI didn't answer yet (" + err.Error() + "). Uploads will retry on their own."
+		msg = "Mogbot didn't answer yet (" + err.Error() + "). Uploads will retry on their own."
 	}
 	if old == nil {
 		exe, err := install()
@@ -230,7 +230,7 @@ func applySettings(a *App, owner uintptr, old *Config) bool {
 			a.Log("Couldn't set it to start with Windows: %v", err)
 		}
 		if oldScriptInstalled() && messageBox(owner, "The older script version of the Mogger Audit Companion also starts with Windows on this PC. "+
-			"Running both sends everything twice. ClavAI ignores the copies, but it is noise.\n\nTurn the script version off?", AppName, MB_YESNO|MB_ICONQUESTION) == IDYES {
+			"Running both sends everything twice. Mogbot ignores the copies, but it is noise.\n\nTurn the script version off?", AppName, MB_YESNO|MB_ICONQUESTION) == IDYES {
 			stopOldScript()
 			a.Log("Turned off the script version's startup shortcut.")
 		}
@@ -722,8 +722,10 @@ func (t *trayApp) report(st *State, err error) {
 	t.mu.Lock()
 	t.sum = s
 	// Tell the person once when uploads begin failing for a reason other than the
-	// internet or ClavAI being down for a moment.
-	if s.problem != "" && s.problem != t.lastBad && !strings.Contains(s.problem, "can't reach ClavAI") {
+	// internet or Mogbot being down for a moment. (ClavAI is Mogbot's old name: a problem
+	// saved by 2.7.4 or earlier can still say it.)
+	if s.problem != "" && s.problem != t.lastBad && !strings.Contains(s.problem, "can't reach Mogbot") &&
+		!strings.Contains(s.problem, "can't reach ClavAI") {
 		t.note = &balloon{title: AppName + " can't sync", text: problemText(s.problem), warn: true}
 	}
 	t.lastBad = s.problem
@@ -769,7 +771,7 @@ func (t *trayApp) tellAccess(c *Config) {
 		if e.Told == "" && e.ApprovedAt == "" {
 			break
 		}
-		t.notify("Approved", "This PC syncs guild records to ClavAI from now on.", false)
+		t.notify("Approved", "This PC syncs guild records to Mogbot from now on.", false)
 	case "denied":
 		t.notify("Request declined", "An administrator declined officer access for this PC.", true)
 	case "revoked":

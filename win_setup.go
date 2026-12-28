@@ -369,7 +369,7 @@ func removePath(list []string, s string) []string {
 func (f *setupForm) submit() {
 	url := strings.TrimSpace(windowText(f.url))
 	if p := testAPIURL(url); p != "" {
-		messageBox(f.hwnd, "That ClavAI address "+p+".", AppName, MB_ICONWARNING)
+		messageBox(f.hwnd, "That Mogbot address "+p+".", AppName, MB_ICONWARNING)
 		pSetFocus.Call(f.url)
 		return
 	}
@@ -413,7 +413,7 @@ func runSetupForm(old *Config) *setupForm {
 
 	const left, width = 24, formW - 48
 	f.intro = f.control("STATIC", "Normally nothing here needs changing: the address is built in, the WoW folders are found, and access comes on its own (officers: once approved in Discord).", 0, 0, left, 108, width, 38, 0)
-	f.control("STATIC", "CLAVAI AUDIT ADDRESS", 0, 0, left, 158, width, 18, 0)
+	f.control("STATIC", "MOGBOT AUDIT ADDRESS", 0, 0, left, 158, width, 18, 0)
 	f.url = f.control("EDIT", "", WS_TABSTOP|ES_AUTOHSCROLL, 0, left+1, 178, width-2, 26, 0)
 	tokenLabel := "API KEY (ONLY IF AN ADMINISTRATOR GAVE YOU ONE)"
 	if f.hasSavedToken {

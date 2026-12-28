@@ -305,17 +305,17 @@ func (a *App) enrollStep(c *Config, st *State, force bool) (bool, error) {
 		switch {
 		case r.Status == 404 || r.Status == 403:
 			// ClavAI doesn't know this PC (its records were reset) or the id is taken: start a fresh request.
-			a.Log("ClavAI doesn't recognise this PC's join request (%d: %s); asking again.", r.Status, reason)
+			a.Log("Mogbot doesn't recognise this PC's join request (%d: %s); asking again.", r.Status, reason)
 			if err := a.newIdentity(e); err != nil {
 				return false, err
 			}
 			a.enrollWait(e, time.Minute)
 		case r.Status == 503:
-			e.LastError = "join requests are switched off in ClavAI"
+			e.LastError = "join requests are switched off in Mogbot"
 			a.enrollWait(e, time.Hour)
 		case r.Status == 0:
 			e.Failures++
-			e.LastError = "can't reach ClavAI: " + reason
+			e.LastError = "can't reach Mogbot: " + reason
 			a.enrollWait(e, time.Duration(math.Min(600, 60*math.Pow(2, float64(min(e.Failures, 6)-1))))*time.Second)
 		default:
 			e.Failures++
@@ -332,7 +332,7 @@ func (a *App) enrollStep(c *Config, st *State, force bool) (bool, error) {
 		e.InfoSent = infoPrint(body["characters"].([]string), body["guilds"].([]string))
 		if ans.Status == "pending" && e.Status != "pending" {
 			e.RequestedAt = a.stamp()
-			a.Log("Asked ClavAI to join (request %s). An administrator approves it in Discord.", ans.RequestID)
+			a.Log("Asked Mogbot to join (request %s). An administrator approves it in Discord.", ans.RequestID)
 		}
 	}
 	prev := e.Status
@@ -364,14 +364,14 @@ func (a *App) enrollStep(c *Config, st *State, force bool) (bool, error) {
 			a.Log("Approved: this PC has its own key and syncs from now on (request %s).", ans.RequestID)
 			a.enrollWait(e, 24*time.Hour)
 		case NeedsKey(c):
-			e.LastError = "ClavAI already gave this PC its key, and it was lost. Ask an administrator to revoke and unblock this PC, then ask again."
+			e.LastError = "Mogbot already gave this PC its key, and it was lost. Ask an administrator to revoke and unblock this PC, then ask again."
 			a.enrollWait(e, 6*time.Hour)
 		default:
 			a.enrollWait(e, 24*time.Hour)
 		}
 	case "denied", "revoked":
 		if prev != ans.Status {
-			a.Log("ClavAI says this PC is %s%s.", ans.Status, map[bool]string{true: " and blocked", false: ""}[ans.Blocked])
+			a.Log("Mogbot says this PC is %s%s.", ans.Status, map[bool]string{true: " and blocked", false: ""}[ans.Blocked])
 		}
 		if ans.Status == "revoked" && c.TokenProtected != "" {
 			c.TokenProtected = "" // stop uploading; the data stays on this PC
@@ -416,7 +416,7 @@ func (a *App) reportInfo(c *Config, st *State) {
 	switch {
 	case r.Status == 200:
 		e.InfoSent, e.InfoNext = now, ""
-		a.Log("Told ClavAI this PC's characters (%d) and guild(s): %s.", len(chars), strings.Join(guilds, ", "))
+		a.Log("Told Mogbot this PC's characters (%d) and guild(s): %s.", len(chars), strings.Join(guilds, ", "))
 	case r.Status == 404:
 		e.InfoNext = a.nowUTC().Add(6 * time.Hour).Format(time.RFC3339Nano) // an older ClavAI without this route
 	default:
@@ -452,6 +452,6 @@ func (a *App) AccessLine(c *Config) (headline, detail string) {
 	case e.Status == "pending":
 		return "Waiting for approval", "Please DM PSL God on Discord for permission. Syncing starts on its own once approved."
 	default:
-		return "Asking to join", "Contacting ClavAI to ask for this PC's key."
+		return "Asking to join", "Contacting Mogbot to ask for this PC's key."
 	}
 }

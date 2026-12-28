@@ -332,7 +332,7 @@ func TestFullPass(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "-- Written by the Mogger Audit Companion. Events and member counts ClavAI has confirmed.\n" +
+	want := "-- Written by the Mogger Audit Companion. Events and member counts Mogbot has confirmed.\n" +
 		"-- MMS reads this at login and /reload. Safe to delete; it is rewritten.\n" +
 		"MMS_AuditAck = { at = 1795982400,\n" +
 		"  installs = {\n" +
@@ -503,7 +503,7 @@ func TestBackoff(t *testing.T) {
 	fx.fake.srv.Close()
 	st, _ = fx.app.Pass(true)
 	retry, _ = parseTime(st.RetryAfter)
-	if st.Failures != 2 || retry.Sub(fx.now) != 2*time.Minute || !strings.Contains(st.LastError, "can't reach ClavAI") {
+	if st.Failures != 2 || retry.Sub(fx.now) != 2*time.Minute || !strings.Contains(st.LastError, "can't reach Mogbot") {
 		t.Fatalf("unreachable: failures %d, wait %v, %q", st.Failures, retry.Sub(fx.now), st.LastError)
 	}
 }

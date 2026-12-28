@@ -173,15 +173,15 @@ func (a *App) memberStep(c *Config, force bool) {
 		m.Failures++
 		m.LastError = errorText(r)
 		if r.Status == 0 {
-			m.LastError = "can't reach ClavAI (" + m.LastError + ")"
+			m.LastError = "can't reach Mogbot (" + m.LastError + ")"
 		} else if r.Status == 404 && ans.Error == "" {
-			m.LastError = "this ClavAI doesn't give member keys yet"
+			m.LastError = "this Mogbot doesn't give member keys yet"
 		}
 		wait := time.Duration(min(60, 5*m.Failures)) * time.Minute
 		if r.Status == 404 && ans.Error == "Unknown PC." {
 			// ClavAI no longer knows this PC (its data was reset): start over.
 			_ = os.Remove(a.memberPath())
-			a.Log("ClavAI didn't recognise this PC's member identity; making a new one.")
+			a.Log("Mogbot didn't recognise this PC's member identity; making a new one.")
 			return
 		}
 		m.NextCheck = a.nowUTC().Add(wait).Format(time.RFC3339Nano)
@@ -231,6 +231,6 @@ func (a *App) MemberLine() (headline, detail string) {
 	case m.Message != "":
 		return "Waiting", m.Message
 	default:
-		return "Getting access", "Asking ClavAI for this PC's calendar access."
+		return "Getting access", "Asking Mogbot for this PC's calendar access."
 	}
 }

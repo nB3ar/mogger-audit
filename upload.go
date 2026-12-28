@@ -239,7 +239,7 @@ func (a *App) sendOutbox(c *Config, st *State, ignoreBackoff bool) (bool, error)
 		return len(st.InventoryOutbox) == 0, nil
 	}
 	if problem := testAPIURL(c.APIURL); problem != "" {
-		a.Log("The ClavAI address %s. Open Settings to fix it.", problem)
+		a.Log("The Mogbot address %s. Open Settings to fix it.", problem)
 		return false, nil
 	}
 	token, err := a.token(c)
@@ -368,14 +368,14 @@ func (a *App) sendOutbox(c *Config, st *State, ignoreBackoff bool) (bool, error)
 				if _, has := d["acceptedSnapshotIds"]; isSnap && !has {
 					// This ClavAI doesn't store member counts. Keep them; nothing is confirmed.
 					st.SnapshotsUnsupportedUntil = a.nowUTC().Add(6 * time.Hour).Format(time.RFC3339Nano)
-					st.LastSnapshotNote = "ClavAI does not store member counts yet (needs 1.12.3). They are kept and retried every 6 hours."
+					st.LastSnapshotNote = "Mogbot does not store member counts yet (needs 1.12.3). They are kept and retried every 6 hours."
 					a.Log("%s", st.LastSnapshotNote)
 					_ = a.saveState(st)
 					break
 				}
 				if _, has := d["acceptedChatDays"]; isChat && !has {
 					st.ChatUnsupportedUntil = a.nowUTC().Add(6 * time.Hour).Format(time.RFC3339Nano)
-					st.LastChatNote = "ClavAI does not store daily chat totals yet (needs 1.12.16). They are kept and retried every 6 hours."
+					st.LastChatNote = "Mogbot does not store daily chat totals yet (needs 1.12.16). They are kept and retried every 6 hours."
 					a.Log("%s", st.LastChatNote)
 					_ = a.saveState(st)
 					break
@@ -453,24 +453,24 @@ func (a *App) sendOutbox(c *Config, st *State, ignoreBackoff bool) (bool, error)
 				}
 				// One record ClavAI still finds too large: set it aside instead of
 				// sending it again forever.
-				a.reject(st, chunk[0], "too large for ClavAI (HTTP 413)", kindLabel(kind))
+				a.reject(st, chunk[0], "too large for Mogbot (HTTP 413)", kindLabel(kind))
 				continue
 			}
 			switch r.Status {
 			case 0:
-				a.setBackoff(st, "can't reach ClavAI: "+errText, 60)
+				a.setBackoff(st, "can't reach Mogbot: "+errText, 60)
 			case 401:
 				a.authRefused = true
-				a.setBackoff(st, "ClavAI refused this PC's key (401)", 3600)
+				a.setBackoff(st, "Mogbot refused this PC's key (401)", 3600)
 			case 403:
 				if strings.Contains(errText, "belongs to another officer token") {
 					// ClavAI ties each MMS installation to the first key that uploaded from it.
-					a.setBackoff(st, "this WoW is still tied to an older key. An administrator can free it by revoking that key with /companion-revoke (ClavAI says: "+errText+")", 3600)
+					a.setBackoff(st, "this WoW is still tied to an older key. An administrator can free it by revoking that key with /companion-revoke (Mogbot says: "+errText+")", 3600)
 				} else {
-					a.setBackoff(st, "ClavAI refused this guild (403): "+errText, 3600)
+					a.setBackoff(st, "Mogbot refused this guild (403): "+errText, 3600)
 				}
 			case 503:
-				a.setBackoff(st, "audit uploads are switched off in ClavAI (503)", 600)
+				a.setBackoff(st, "audit uploads are switched off in Mogbot (503)", 600)
 			default:
 				a.setBackoff(st, fmt.Sprintf("HTTP %d: %s", r.Status, errText), 60)
 			}
@@ -498,7 +498,7 @@ func (a *App) reject(st *State, id, why, label string) {
 	item.Error, item.At = why, a.stamp()
 	st.Rejected[id] = &item
 	delete(st.Outbox, id)
-	a.Log("ClavAI rejected %s %s: %s. It's kept aside; see Status.", label, id, why)
+	a.Log("Mogbot rejected %s %s: %s. It's kept aside; see Status.", label, id, why)
 	_ = a.saveState(st)
 }
 
@@ -562,7 +562,7 @@ func (a *App) writeAckFiles(st *State) {
 			continue
 		}
 		var b strings.Builder
-		b.WriteString("-- Written by the Mogger Audit Companion. Events and member counts ClavAI has confirmed.\n")
+		b.WriteString("-- Written by the Mogger Audit Companion. Events and member counts Mogbot has confirmed.\n")
 		b.WriteString("-- MMS reads this at login and /reload. Safe to delete; it is rewritten.\n")
 		fmt.Fprintf(&b, "MMS_AuditAck = { at = %d,\n", a.Now().Unix())
 		for _, pair := range [][2]string{{"installs", "event"}, {"snapshots", "snapshot"}} {
@@ -816,11 +816,11 @@ func (a *App) StatusText(c *Config, st *State) string {
 	head, detail := a.AccessLine(c)
 	fmt.Fprintf(&b, "Access: %s. %s\n", head, detail)
 	fmt.Fprintf(&b, "Calendar: %s\n", a.CalendarLine(c))
-	fmt.Fprintf(&b, "ClavAI address: %s\n", c.APIURL)
+	fmt.Fprintf(&b, "Mogbot address: %s\n", c.APIURL)
 	fmt.Fprintf(&b, "WoW folders: %s\n\n", strings.Join(c.WowFolders, "; "))
 	fmt.Fprintf(&b, "Waiting to sync: %d audit events, %d member counts, %d chat days, %d bank transactions, %d bank inventory snapshots\n", w.Events, w.Snapshots, w.ChatDays, w.Bank, w.Inventory)
 	fmt.Fprintf(&b, "Confirmed (kept %d days): %d events, %d member counts, %d days of chat totals, %d bank transactions, %d inventory snapshots\n", KeepAckedDays, k.Events, k.Snapshots, k.ChatDays, k.Bank, k.Inventory)
-	fmt.Fprintf(&b, "Rejected by ClavAI: %d\n\n", len(st.Rejected))
+	fmt.Fprintf(&b, "Rejected by Mogbot: %d\n\n", len(st.Rejected))
 	if st.LastSnapshotNote != "" {
 		fmt.Fprintf(&b, "Member counts: %s\n", st.LastSnapshotNote)
 	}

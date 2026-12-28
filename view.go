@@ -55,7 +55,7 @@ func friendlyTime(s string, now time.Time) string {
 
 const (
 	SubtitleMember  = "Keeps your guild calendar in sync with Discord"
-	SubtitleOfficer = "Syncs the guild calendar, records and bank with ClavAI"
+	SubtitleOfficer = "Syncs the guild calendar, records and bank with Mogbot"
 )
 
 // View sums up where things stand.
@@ -101,12 +101,12 @@ func (a *App) View(c *Config, st *State) StatusView {
 		v.Message = problemText(st.LastError)
 	case moving > 0:
 		v.Headline = "Syncing"
-		v.Message = plural(moving, "record is", "records are") + " on the way to ClavAI. Nothing to do: they go up on their own."
+		v.Message = plural(moving, "record is", "records are") + " on the way to Mogbot. Nothing to do: they go up on their own."
 	case cal.Tone == "problem":
 		v.Headline, v.Tone, v.Message = "Can't sync the calendar", "problem", cal.Detail
 	default:
 		v.Headline = "All synced"
-		v.Message = "Everything from WoW has reached ClavAI and Discord. New activity syncs after you /reload or log out of WoW."
+		v.Message = "Everything from WoW has reached Mogbot and Discord. New activity syncs after you /reload or log out of WoW."
 	}
 
 	v.Rows = append(v.Rows, cal)
@@ -132,12 +132,12 @@ func (a *App) View(c *Config, st *State) StatusView {
 			Detail: "Daily guild chat counts from Mogger Management System."}
 		if held.ChatDays > 0 {
 			row.Value = plural(w.ChatDays, "day kept on this PC", "days kept on this PC")
-			row.Detail = "ClavAI doesn't accept daily chat totals yet. They're kept, not lost, and sent once it does."
+			row.Detail = "Mogbot doesn't accept daily chat totals yet. They're kept, not lost, and sent once it does."
 		}
 		v.Rows = append(v.Rows, row)
 	}
 	if len(st.Rejected) > 0 {
-		v.Rows = append(v.Rows, SyncRow{Name: "Set aside", Value: plural(len(st.Rejected), "record ClavAI refused", "records ClavAI refused"),
+		v.Rows = append(v.Rows, SyncRow{Name: "Set aside", Value: plural(len(st.Rejected), "record Mogbot refused", "records Mogbot refused"),
 			Detail: "See Details, then Retry rejected after the cause is fixed.", Tone: "problem"})
 	}
 

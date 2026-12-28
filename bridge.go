@@ -397,9 +397,9 @@ func (a *App) bridgeStep(c *Config, force bool) {
 		wait := time.Duration(min(15, b.Failures)) * time.Minute
 		switch r.Status {
 		case 0:
-			b.LastError = "can't reach ClavAI (" + r.Text + ")"
+			b.LastError = "can't reach Mogbot (" + r.Text + ")"
 		case 401:
-			b.LastError = "ClavAI refused this PC's key"
+			b.LastError = "Mogbot refused this PC's key"
 			if officer {
 				a.authRefused = true
 			} else {
@@ -409,10 +409,10 @@ func (a *App) bridgeStep(c *Config, force bool) {
 				_ = a.saveMembership(m)
 			}
 		case 404:
-			b.LastError = "calendar sync is switched off in ClavAI"
+			b.LastError = "calendar sync is switched off in Mogbot"
 			wait = time.Hour
 		default:
-			b.LastError = fmt.Sprintf("ClavAI answered %d: %s", r.Status, errorText(r))
+			b.LastError = fmt.Sprintf("Mogbot answered %d: %s", r.Status, errorText(r))
 		}
 		b.NextTry = now.Add(wait).Format(time.RFC3339Nano)
 		_ = a.saveBridge(b)
@@ -473,7 +473,7 @@ func (a *App) bridgeStep(c *Config, force bool) {
 		a.Log("Calendar synced: %s. /reload in WoW to see it.", summary)
 	}
 	if sendRoster {
-		a.Log("Sent the guild roster (%d characters) to ClavAI.", len(asList(data.Roster["members"])))
+		a.Log("Sent the guild roster (%d characters) to Mogbot.", len(asList(data.Roster["members"])))
 	}
 	b.Events, b.LastSummary = events, summary
 	_ = a.saveBridge(b)

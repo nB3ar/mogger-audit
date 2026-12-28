@@ -121,7 +121,7 @@ func (a *App) noteContestAnswer(b *BridgeState, resp map[string]any, local []map
 		if len(rejected) > len(parts) {
 			more = fmt.Sprintf(" and %d more", len(rejected)-len(parts))
 		}
-		a.Log("ClavAI didn't count %d contest group(s): %s%s.", len(rejected), strings.Join(parts, ", "), more)
+		a.Log("Mogbot didn't count %d contest group(s): %s%s.", len(rejected), strings.Join(parts, ", "), more)
 	}
 	b.ContestKnown = b.ContestKnown[:0]
 	for _, r := range local {

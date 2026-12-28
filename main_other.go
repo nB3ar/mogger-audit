@@ -15,7 +15,7 @@ import (
 func main() {
 	home, _ := os.UserHomeDir()
 	dataDir := flag.String("data", filepath.Join(home, "."+AppID), "data folder")
-	configure := flag.String("configure", "", "write a config: the ClavAI address")
+	configure := flag.String("configure", "", "write a config: the Mogbot address")
 	wow := flag.String("wow", "", "with -configure: WoW folders, separated by ;")
 	once := flag.Bool("once", false, "check and upload once")
 	status := flag.Bool("status", false, "show status")
