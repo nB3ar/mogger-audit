@@ -12,6 +12,7 @@ import (
 
 const (
 	maxAddonUsers    = 3000
+	maxTrackedAddons = 20
 	addonUsersResend = 6 * time.Hour // resend an unchanged list now and then; ClavAI awards once
 )
 
@@ -34,18 +35,32 @@ func cleanAddonUser(raw any) map[string]any {
 	if n, ok := luaInt(row["seenAt"]); ok {
 		out["seenAt"] = n
 	}
-	// Officer add-on versions (add-on 2.9.4). false means not installed, so it is kept.
+	// Officer add-on versions (add-on 2.9.4), and Mogvertise for recruiters (add-on 2.56.1).
 	if m, ok := row["addons"].(map[string]any); ok {
-		addons := map[string]any{}
-		for _, k := range []string{"mbos", "mms", "mmsv"} {
-			switch v := m[k].(type) {
-			case string, bool:
-				addons[k] = v
-			}
-		}
+		addons := cleanAddonVersions(m)
 		if at, ok := luaInt(row["addonsAt"]); ok && len(addons) > 0 {
 			out["addons"], out["addonsAt"] = addons, at
 		}
+	}
+	return out
+}
+
+// cleanAddonVersions keeps every add-on a player's copy reports, so tracking another one
+// needs no app update: a version, or false for not installed. An add-on that isn't in the
+// report stays out, which means unknown. At most 20, by name, so a broken list stays small.
+func cleanAddonVersions(m map[string]any) map[string]any {
+	keys := make([]string, 0, len(m))
+	for k, v := range m {
+		s, isText := v.(string)
+		_, isBool := v.(bool)
+		if k != "" && len(k) <= 32 && (isBool || isText && len(s) <= 64) {
+			keys = append(keys, k)
+		}
+	}
+	sort.Strings(keys)
+	out := map[string]any{}
+	for _, k := range keys[:min(len(keys), maxTrackedAddons)] {
+		out[k] = m[k]
 	}
 	return out
 }

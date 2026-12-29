@@ -1,4 +1,4 @@
-# Mogger Companion 2.7.6
+# Mogger Companion 2.7.7
 
 (Formerly Mogger Audit. The program file is still `MoggerAudit.exe` and the repository `mogger-audit`, so existing installs and automatic updates carry on.)
 
@@ -37,6 +37,8 @@ Every PC also sends the guild list the add-on saves at each /reload and logout (
 **Mogbot (2.7.5):** ClavAI is now called Mogbot, and the app says so everywhere. Only the wording changed. The add-on's `ClavAIFeed.lua` file and the `MOGGER_CLAVAI_URL` build setting keep their names, and so do keys and settings on every PC. "Mogbot" versions in this file that predate the rename are ClavAI versions.
 
 **New logo (2.7.6):** the program file, tray, window and taskbar icons and the windows' headers show the crowned lion. Icons of 40 pixels and smaller show only its crown and head, so they stay clear.
+
+**Mogvertise and later add-ons (2.7.7):** `addons` now carries every add-on the player's copy reports, not only `mbos`, `mms` and `mmsv`. With add-on 2.56.1 and Mogbot 1.39.0, this brings recruiters' Mogvertise version to the officer dashboard. `false` still means not installed, and an add-on missing from the report stays missing, which means unknown.
 
 While it runs, the app also writes `CompanionApp.lua` into the add-on's folder. The add-on 1.1.4 uses it to know the app is installed; without it, the add-on asks the player once per login to install the app (from https://tinyurl.com/moggercompanion), and that reminder can be turned off in its settings.
 

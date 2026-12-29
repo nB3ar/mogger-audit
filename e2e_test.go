@@ -47,6 +47,7 @@ func startClavAI(t *testing.T) *clavai {
 		"GUILD_BANK_DATA_PATH="+filepath.Join(data, "guild-bank.json"),
 		"GUILD_BANK_INVENTORY_DATA_PATH="+filepath.Join(data, "guild-bank-inventory.json"),
 		"COMPANION_DEVICES_PATH="+filepath.Join(data, "companion-devices.json"),
+		"ADDON_USERS_DATA_PATH="+filepath.Join(data, "addon-users.json"), "ADDON_POINTS_DATA_PATH="+filepath.Join(data, "addon-points.json"),
 		"COMPANION_PCS_PATH="+filepath.Join(data, "companion-pcs.json"),
 		"COMPANION_MEMBERS_PATH="+filepath.Join(data, "companion-members.json"), "GUILD_ROSTER_PATH="+filepath.Join(data, "guild-roster.json"),
 		"ADDON_BRIDGE_ENABLED=true", "ADDON_BRIDGE_DATA_PATH="+filepath.Join(data, "addon-bridge.json"),
@@ -544,13 +545,23 @@ func TestEndToEndPCCharacters(t *testing.T) {
 		t.Fatalf("no key: %v", err)
 	}
 
-	game := contestFolder(t, map[string]string{"ACCT1": pcSaved(pcTriss + pcCirilla + pcOutsider)})
+	game := contestFolder(t, map[string]string{"ACCT1": strings.Replace(pcSaved(pcTriss+pcCirilla+pcOutsider), "MoggerCompanionDB = {", fmt.Sprintf(`MoggerCompanionDB = {
+		["addonUsers"] = { ["triss-merigould"] = { ["name"] = "Triss Merigould", ["version"] = "2.56.1", ["app"] = true, ["seenAt"] = %d,
+			["addons"] = { ["mbos"] = "1.3.1", ["mms"] = false, ["mmsv"] = false, ["mogvertise"] = "1.19.1" }, ["addonsAt"] = %d } },`,
+		time.Now().Unix(), time.Now().Unix()), 1)})
 	t.Setenv("MOGGER_AUDIT_TOKEN", key)
 	hand := NewApp(filepath.Join(t.TempDir(), "hand"))
 	hand.bridgeStep(&Config{APIURL: cl.api, WowFolders: []string{game}}, true)
 	b := hand.LoadBridge()
 	if hand.LoadEnrollment().RequestID != "" || b.LastError != "" || b.PCCharactersHash == "" {
 		t.Fatalf("hand-keyed PC: %+v", b)
+	}
+	// Mogbot 1.39.0 keeps the recruiter add-on's version for the officer dashboard.
+	if js, _ := os.ReadFile(filepath.Join(os.Getenv("CLAVAI_DIR"), "src", "officer-dashboard.js")); strings.Contains(string(js), "mogvertise") {
+		users, _ := os.ReadFile(filepath.Join(cl.data, "addon-users.json"))
+		if !strings.Contains(strings.Join(strings.Fields(string(users)), ""), `"mogvertise":{"v":"1.19.1"`) {
+			t.Fatalf("Mogbot didn't keep Mogvertise: %s", users)
+		}
 	}
 	data, err := os.ReadFile(filepath.Join(cl.data, "companion-pcs.json"))
 	if err != nil {
