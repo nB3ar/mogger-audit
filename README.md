@@ -1,4 +1,4 @@
-# Mogger Companion 2.7.5
+# Mogger Companion 2.7.6
 
 (Formerly Mogger Audit. The program file is still `MoggerAudit.exe` and the repository `mogger-audit`, so existing installs and automatic updates carry on.)
 
@@ -35,6 +35,8 @@ Every PC also sends the guild list the add-on saves at each /reload and logout (
 **Alts by PC (2.7.4):** with Mogbot 1.38.0, a PC with an officer key sends the characters on it as `pcCharacters`, one list per character with every name it goes by (at most 40 characters). Mogbot uses it to count an officer's alts toward their weekly targets. It goes up when the list changes, and once a day. Before this, PCs set up with a key by hand never reported their characters. Members' PCs already report theirs when they get calendar access, and don't send this field.
 
 **Mogbot (2.7.5):** ClavAI is now called Mogbot, and the app says so everywhere. Only the wording changed. The add-on's `ClavAIFeed.lua` file and the `MOGGER_CLAVAI_URL` build setting keep their names, and so do keys and settings on every PC. "Mogbot" versions in this file that predate the rename are ClavAI versions.
+
+**New logo (2.7.6):** the program file, tray, window and taskbar icons and the windows' headers show the crowned lion. Icons of 40 pixels and smaller show only its crown and head, so they stay clear.
 
 While it runs, the app also writes `CompanionApp.lua` into the add-on's folder. The add-on 1.1.4 uses it to know the app is installed; without it, the add-on asks the player once per login to install the app (from https://tinyurl.com/moggercompanion), and that reminder can be turned off in its settings.
 

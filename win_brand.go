@@ -177,7 +177,7 @@ func dot(hdc uintptr, cx, cy, radius int32, c uint32) {
 
 var crestBitmap uintptr
 
-// crest draws the Mogger crest (resource 10) scaled to width w, top-left at x, y. It returns its height.
+// crest draws the Mogger crest, the crowned lion (resource 10), scaled to width w, top-left at x, y. It returns its height.
 func crest(hdc uintptr, x, y, w int32) int32 {
 	if crestBitmap == 0 {
 		crestBitmap, _, _ = pLoadImageW.Call(hInstance(), 10, IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTN)
@@ -204,11 +204,11 @@ func crest(hdc uintptr, x, y, w int32) int32 {
 // header paints the crest, MOGGER COMPANION and a subtitle, with a gold rule under them. It returns the y below it.
 func header(hdc uintptr, width int32, subtitle string) int32 {
 	m := scale(24)
-	h := crest(hdc, m, scale(18), scale(84))
+	h := crest(hdc, m, scale(18), scale(48))
 	if h == 0 {
 		h = scale(70)
 	}
-	x := m + scale(84) + scale(18)
+	x := m + scale(48) + scale(18)
 	text(hdc, "MOGGER COMPANION", RECT{x, scale(28), width - m, scale(60)}, font(18, 700), colGoldBright, DT_SINGLELINE)
 	text(hdc, subtitle, RECT{x, scale(62), width - m, scale(84)}, fontSmall(), colMuted, DT_SINGLELINE|DT_END_ELLIPSIS)
 	y := scale(18) + h + scale(14)
