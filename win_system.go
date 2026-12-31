@@ -173,12 +173,6 @@ func startDetached(exe string, args ...string) error {
 	return cmd.Start()
 }
 
-func runHidden(exe string, args ...string) error {
-	cmd := exec.Command(exe, args...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000} // CREATE_NO_WINDOW
-	return cmd.Run()
-}
-
 // ---------------------------------------------------------------------------
 // The script version, if it is still set to start with Windows
 // ---------------------------------------------------------------------------
@@ -192,14 +186,10 @@ func oldScriptInstalled() bool {
 	return err == nil
 }
 
-// stopOldScript removes the script's startup shortcut and stops the copy running now.
+// stopOldScript removes the script's startup shortcut, so it doesn't start at the next
+// sign-in. A copy running now runs until then; Mogbot ignores what it sends twice.
 // Its own folder (%LOCALAPPDATA%\MoggerAuditCompanion) is left as it is.
-func stopOldScript() {
-	_ = os.Remove(oldScriptShortcut())
-	ps := filepath.Join(os.Getenv("SystemRoot"), `System32\WindowsPowerShell\v1.0\powershell.exe`)
-	_ = runHidden(ps, "-NoProfile", "-NonInteractive", "-Command",
-		`Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*MoggerAuditCompanion.ps1*-Run*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`)
-}
+func stopOldScript() { _ = os.Remove(oldScriptShortcut()) }
 
 // ---------------------------------------------------------------------------
 // Finding WoW

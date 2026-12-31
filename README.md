@@ -1,4 +1,4 @@
-# Mogger Companion 2.7.7
+# Mogger Companion 2.7.8
 
 (Formerly Mogger Audit. The program file is still `MoggerAudit.exe` and the repository `mogger-audit`, so existing installs and automatic updates carry on.)
 
@@ -40,6 +40,8 @@ Every PC also sends the guild list the add-on saves at each /reload and logout (
 
 **Mogvertise and later add-ons (2.7.7):** `addons` now carries every add-on the player's copy reports, not only `mbos`, `mms` and `mmsv`. With add-on 2.56.1 and Mogbot 1.39.0, this brings recruiters' Mogvertise version to the officer dashboard. `false` still means not installed, and an add-on missing from the report stays missing, which means unknown.
 
+**Privacy (2.7.8):** first setup now says what the app sends and asks before it installs or sends anything, **Pause syncing** in the tray menu stops all syncing, and [PRIVACY.md](PRIVACY.md) has the full policy. The app also sends less: members' PCs no longer send the Windows user name, and the calendar sync no longer sends the PC's name, which guildmates could see in the add-on. It refuses a redirect to an unencrypted address, and it no longer runs PowerShell.
+
 While it runs, the app also writes `CompanionApp.lua` into the add-on's folder. The add-on 1.1.4 uses it to know the app is installed; without it, the add-on asks the player once per login to install the app (from https://tinyurl.com/moggercompanion), and that reminder can be turned off in its settings.
 
 When a character leaves the guild, access ends at once. If the add-on saw every character on the PC leave, the app stops syncing anything straight away, including records it had collected; it starts again if one rejoins.
@@ -50,20 +52,20 @@ It knows a PC's characters by the names the game uses, which Mogger Companion sa
 
 1. Install the Mogger Companion add-on (1.1.4 or later).
 2. Download `MoggerAudit.exe` and double-click it. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**.
-3. That's all. It finds WoW, gets this PC's calendar access, and starts with Windows. After you create an event or RSVP in game, use **Save & Sync (Reload)** in the add-on.
+3. Read what it sends and choose **Yes** to set it up. It finds WoW, gets this PC's calendar access, and starts with Windows. After you create an event or RSVP in game, use **Save & Sync (Reload)** in the add-on.
 
 ## Install (officers)
 
 Install Mogger Companion 1.1.4 or later too: officers' PCs send the guild roster it saves, which gives members their access.
 
 1. Download `MoggerAudit.exe` and double-click it. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**. The exe isn't code-signed, so Windows asks once.
-2. That's all. A Mogger Audit window opens and says **Waiting for approval**. You can close it.
+2. Read what it sends and choose **Yes** to set it up. A Mogger Audit window opens and says **Waiting for approval**. You can close it.
 
 On its own, it:
 - copies itself to `%LOCALAPPDATA%\MoggerAudit` and starts with Windows
 - finds your WoW folders with Mogger Management System or Mogger Bank OS, including `_retail_`, `_classic_` and `_forever_`, and looks again every 10 minutes in case you install an addon later
 - asks Mogbot to join. An administrator approves your PC in Discord, and it starts uploading. Nothing is lost while it waits: records collect on your PC and go up once approved.
-- turns off the old script version if it is still set to start with Windows
+- turns off the old script version's startup shortcut, if there is one. A copy that is running stops at the next sign-in
 
 ## The tray icon
 
@@ -73,9 +75,10 @@ Click the crest by the clock for the status window. It says in plain words what 
 - **Request officer access...**: members' PCs only. Asks an administrator in Discord; calendar access keeps working meanwhile.
 - **Ask to join again**: only shown after a request was declined or access removed
 - **Sync an MMS export file...** (officers): the manual fallback. Type `/mms audit export` in game, save the text as a `.json` file, and choose it.
+- **Pause syncing**: stop sending anything from this PC until you untick it. New records are kept on the PC meanwhile.
 - **Retry rejected**: send records Mogbot refused again, after your admin fixes the cause.
 - **Check for updates**, **Install updates automatically** (on by default)
-- **Open log**, **Settings...**, **Start with Windows**, **Uninstall...**, **Quit**
+- **Open log**, **Settings...**, **Start with Windows**, **Privacy policy**, **Uninstall...**, **Quit**
 
 The icon gets a red dot when something needs attention. Windows notifications say once when your PC is waiting, approved, declined or removed.
 
@@ -121,11 +124,13 @@ To install updates yourself instead, untick **Install updates automatically**. I
 
 The log is at `%LOCALAPPDATA%\MoggerAudit\companion.log`.
 
-## Security
+## Security and privacy
+
+See [PRIVACY.md](PRIVACY.md) for what the app sends, who sees it and how to stop it.
 
 - Each PC gets its own key, issued by Mogbot only after an administrator approves it, and revocable at any time. No key is built into the app.
 - The key, and the secret the PC proves itself with, are encrypted with Windows' own per-user protection (DPAPI). Only your Windows account on this PC can read them.
-- It refuses to send them over plain `http://`, except to this PC for testing.
+- It refuses to send them over plain `http://`, except to this PC for testing, and refuses to follow a redirect there.
 - It holds no Discord token, no Mogbot admin login and no Discord permissions. An officer key can only add audit records and sync the calendar; a member key can only sync the calendar.
 - It connects only to your Mogbot address, and to GitHub to check for and download updates.
 - It tells Mogbot which characters share this PC, on officers' and members' PCs. Characters the add-on has recorded as outside Mogger are left out. For an officer's PC, Mogbot drops the list 60 days after the PC last sent it, or as soon as its key is revoked.

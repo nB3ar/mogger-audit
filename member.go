@@ -162,7 +162,7 @@ func (a *App) memberStep(c *Config, force bool) {
 	}
 	host, _ := os.Hostname()
 	payload, _ := toJSON(map[string]any{"deviceId": m.DeviceID, "secret": secret, "characters": chars, "characterGroups": groups, "deviceName": host,
-		"windowsUser": os.Getenv("USERNAME"), "appVersion": Version, "haveToken": haveToken})
+		"appVersion": Version, "haveToken": haveToken})
 	r := a.post(strings.TrimRight(c.APIURL, "/")+MemberRoute, "", payload)
 	var ans memberAnswer
 	if r.Data != nil {

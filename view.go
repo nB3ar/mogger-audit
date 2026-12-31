@@ -73,6 +73,15 @@ func (a *App) View(c *Config, st *State) StatusView {
 		v.Footer = [][2]string{{"This PC", "Not in the guild"}, {"Characters", characterLines(c)}, {"WoW folder", folderText(c)}}
 		return v
 	}
+	if c.Paused {
+		v := StatusView{Headline: "Syncing paused", Tone: "wait", Subtitle: SubtitleMember, Officer: a.IsOfficerPC(c),
+			Message: "Nothing is sent from this PC. To start again, right-click the icon by the clock and untick Pause syncing."}
+		if v.Officer {
+			v.Subtitle = SubtitleOfficer
+		}
+		v.Footer = [][2]string{{"This PC", "Paused"}, {"WoW folder", folderText(c)}}
+		return v
+	}
 	if !a.IsOfficerPC(c) {
 		return a.memberView(c)
 	}

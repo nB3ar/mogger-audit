@@ -343,12 +343,11 @@ func (a *App) bridgeStep(c *Config, force bool) {
 	if !force && !saved && (now.Sub(last) < BridgeEvery || a.until(b.NextTry)) {
 		return
 	}
-	host, _ := os.Hostname()
 	actions := make([]any, len(data.Actions))
 	for i, act := range data.Actions {
 		actions[i] = act
 	}
-	body := map[string]any{"schemaVersion": 1, "sourceInstanceId": b.SourceInstanceID, "bridgeName": host,
+	body := map[string]any{"schemaVersion": 1, "sourceInstanceId": b.SourceInstanceID, "bridgeName": AppName,
 		"bridgeVersion": AppName + " " + Version, "actions": actions}
 	// Every PC sends the guild list when the game saved a newer one. ClavAI lets only
 	// officers' lists decide access; members' keep its view of the guild fresh.
@@ -434,7 +433,7 @@ func (a *App) bridgeStep(c *Config, force bool) {
 	}
 	a.noteContestAnswer(b, r.Data, data.Contest)
 	b.ContestSent = len(contest)
-	feed := a.recordResults(b, r.Data, host)
+	feed := a.recordResults(b, r.Data)
 	written := 0
 	for _, folder := range folders {
 		if err := writeFeed(folder, feed); err != nil {
@@ -511,7 +510,7 @@ func pick(src map[string]any, keys ...string) map[string]any {
 
 // recordResults keeps ClavAI's answers for a week (the add-on clears its outbox from them)
 // and builds the feed the add-on reads.
-func (a *App) recordResults(b *BridgeState, resp map[string]any, host string) map[string]any {
+func (a *App) recordResults(b *BridgeState, resp map[string]any) map[string]any {
 	now := a.nowUTC().Unix()
 	for id, v := range asMap(resp["results"]) {
 		r := asMap(v)
@@ -539,8 +538,9 @@ func (a *App) recordResults(b *BridgeState, resp map[string]any, host string) ma
 	if timezone == "" {
 		timezone = "America/Chicago"
 	}
+	// No PC name here: the add-on passes parts of the feed on to guildmates.
 	feed := map[string]any{
-		"generatedAt": generated, "fetchedAt": now, "bridge": host, "bridgeVersion": AppName + " " + Version,
+		"generatedAt": generated, "fetchedAt": now, "bridgeVersion": AppName + " " + Version,
 		"timezone": timezone, "events": events, "results": results,
 	}
 	if events == nil {

@@ -42,6 +42,18 @@ type httpResult struct {
 	Text   string
 }
 
+// stayOnHTTPS refuses a redirect to plain http://. Go repeats the key, and sometimes the
+// data, on the redirected request, so following one would send both unencrypted.
+func stayOnHTTPS(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("too many redirects")
+	}
+	if !secureURL(req.URL) {
+		return errors.New("a redirect left HTTPS, so nothing was sent there")
+	}
+	return nil
+}
+
 func (a *App) post(target, token string, body []byte) httpResult {
 	req, err := http.NewRequest(http.MethodPost, target, bytes.NewReader(body))
 	if err != nil {
@@ -70,7 +82,7 @@ func (a *App) post(target, token string, body []byte) httpResult {
 
 // Health asks ClavAI's /health whether it answers. Used by setup only.
 func (a *App) Health(apiURL string) error {
-	c := &http.Client{Timeout: 15 * time.Second}
+	c := &http.Client{Timeout: 15 * time.Second, CheckRedirect: stayOnHTTPS}
 	resp, err := c.Get(strings.TrimRight(apiURL, "/") + "/health")
 	if err != nil {
 		var ue *url.Error
@@ -638,6 +650,11 @@ func (a *App) Pass(ignoreBackoff bool) (*State, error) {
 		access = "officer-waiting"
 	}
 	a.markApp(c, access)
+	// Paused from the tray menu: records are still collected on this PC, but nothing is sent.
+	if c.Paused {
+		st.LastCheck = a.stamp()
+		return st, a.saveState(st)
+	}
 	// Left the guild (Mogger Companion saw every character on this PC leave): sync nothing.
 	if LeftGuild(c) {
 		if !st.LeftGuild {
@@ -685,6 +702,27 @@ func (a *App) Pass(ignoreBackoff bool) (*State, error) {
 	return st, sendErr
 }
 
+// SetPaused pauses or resumes syncing. It waits for a running pass to finish, so once it
+// returns, nothing more is sent until syncing resumes.
+func (a *App) SetPaused(on bool) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	c, err := a.LoadConfig()
+	if err != nil {
+		return err
+	}
+	c.Paused = on
+	if err := a.SaveConfig(c); err != nil {
+		return err
+	}
+	if on {
+		a.Log("Syncing paused. Nothing is sent from this PC until it is resumed.")
+	} else {
+		a.Log("Syncing resumed.")
+	}
+	return nil
+}
+
 // UploadFile is the manual fallback: queue a JSON file from /mms audit export, then upload.
 func (a *App) UploadFile(path string) (int, *State, error) {
 	a.mu.Lock()
@@ -692,6 +730,9 @@ func (a *App) UploadFile(path string) (int, *State, error) {
 	c, err := a.LoadConfig()
 	if err != nil {
 		return 0, nil, err
+	}
+	if c.Paused {
+		return 0, nil, errors.New("syncing is paused; untick Pause syncing first")
 	}
 	st, err := a.LoadState()
 	if err != nil {
@@ -815,6 +856,9 @@ func (a *App) StatusText(c *Config, st *State) string {
 	})
 	head, detail := a.AccessLine(c)
 	fmt.Fprintf(&b, "Access: %s. %s\n", head, detail)
+	if c.Paused {
+		b.WriteString("Syncing: paused\n")
+	}
 	fmt.Fprintf(&b, "Calendar: %s\n", a.CalendarLine(c))
 	fmt.Fprintf(&b, "Mogbot address: %s\n", c.APIURL)
 	fmt.Fprintf(&b, "WoW folders: %s\n\n", strings.Join(c.WowFolders, "; "))

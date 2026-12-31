@@ -36,6 +36,8 @@ const (
 	cmdAutoUpdate
 	cmdAskAgain
 	cmdOfficer
+	cmdPause
+	cmdPrivacy
 
 	trayClass = "MoggerAuditTray"
 )
@@ -102,6 +104,10 @@ func main() {
 	welcome := hasArg("--welcome")
 	if errors.Is(err, ErrNotSetUp) {
 		if DefaultAPIURL != "" {
+			// Nothing is installed, saved or sent before the person agrees.
+			if messageBox(0, PrivacyNotice+"\n\nSet it up now?", AppName, MB_YESNO|MB_ICONINFORMATION|MB_SETFOREGROUND) != IDYES {
+				return
+			}
 			firstRunAuto(a)
 		} else if !firstRun(a) {
 			return
@@ -175,8 +181,9 @@ func setAutostartIfOn(exe string) error {
 
 // firstRun shows setup, installs, and turns on starting with Windows.
 func firstRun(a *App) bool {
-	messageBox(0, "Welcome to "+AppName+".\n\nIt keeps the Mogger guild calendar in WoW in sync with Discord, and for officers also syncs "+
-		"Mogger Management System and Mogger Bank OS data to Mogbot. You need the Mogbot address from your Mogbot admin.", AppName, MB_ICONINFORMATION)
+	if messageBox(0, PrivacyNotice+"\n\nYou need the Mogbot address from your Mogbot admin.\n\nSet it up now?", AppName, MB_YESNO|MB_ICONINFORMATION|MB_SETFOREGROUND) != IDYES {
+		return false
+	}
 	return applySettings(a, 0, nil)
 }
 
@@ -190,6 +197,10 @@ func applySettings(a *App, owner uintptr, old *Config) bool {
 	if old != nil {
 		c.TokenProtected, c.AutoUpdate, c.AutoFolders = old.TokenProtected, old.AutoUpdate, old.AutoFolders
 		c.IgnoredFolders = old.IgnoredFolders
+		c.Paused = old.Paused
+		if now, err := a.LoadConfig(); err == nil {
+			c.Paused = now.Paused // it may have changed while the window was open
+		}
 	} else {
 		c.AutoFolders = true
 	}
@@ -386,8 +397,9 @@ func (t *trayApp) showMenu() {
 	}
 	c, _ := t.app.LoadConfig()
 	officer := c != nil && t.app.IsOfficerPC(c)
+	paused := c != nil && c.Paused
 	ready := uint32(MF_GRAYED)
-	if s.configured && c != nil && !NeedsKey(c) {
+	if s.configured && c != nil && !NeedsKey(c) && !paused {
 		ready = 0
 	}
 	if officer {
@@ -395,7 +407,7 @@ func (t *trayApp) showMenu() {
 		item(cmdUploadFile, "Sync an MMS export file...", ready)
 	} else {
 		sync := uint32(MF_GRAYED)
-		if tok, _ := t.app.bridgeToken(c); tok != "" {
+		if tok, _ := t.app.bridgeToken(c); tok != "" && !paused {
 			sync = 0
 		}
 		item(cmdUploadNow, "Sync now", sync)
@@ -405,6 +417,13 @@ func (t *trayApp) showMenu() {
 		item(cmdRetryRejected, "Retry rejected", MF_GRAYED)
 	} else {
 		item(cmdRetryRejected, retry, 0)
+	}
+	if c != nil {
+		pause := uint32(0)
+		if paused {
+			pause = MF_CHECKED
+		}
+		item(cmdPause, "Pause syncing", pause)
 	}
 	item(cmdOpenLog, "Open log", 0)
 	sep()
@@ -428,6 +447,7 @@ func (t *trayApp) showMenu() {
 	} else {
 		item(0, "Updates: off in this build", MF_GRAYED)
 	}
+	item(cmdPrivacy, "Privacy policy", 0)
 	item(cmdUninstall, "Uninstall...", 0)
 	sep()
 	item(cmdQuit, "Quit", 0)
@@ -527,6 +547,27 @@ func (t *trayApp) command(cmd int) {
 		if err := a.SaveConfig(c); err != nil {
 			messageBox(t.hwnd, "Settings could not be saved: "+err.Error(), AppName, MB_ICONERROR)
 		}
+	case cmdPrivacy:
+		shellOpen(PrivacyURL)
+	case cmdPause:
+		t.enqueue(func() {
+			c, err := a.LoadConfig()
+			if err != nil {
+				return
+			}
+			on := !c.Paused
+			if err := a.SetPaused(on); err != nil {
+				t.notify("Pause syncing", "The change could not be saved: "+err.Error(), true)
+				return
+			}
+			st, err := a.Pass(!on)
+			t.report(st, err)
+			if on {
+				t.notify("Syncing paused", "Nothing is sent from this PC until you untick Pause syncing.", false)
+			} else {
+				t.notify("Syncing resumed", "This PC syncs on its own again.", false)
+			}
+		})
 	case cmdAskAgain:
 		t.enqueue(func() {
 			if err := a.RequestAgain(); err != nil {
@@ -714,6 +755,9 @@ func (t *trayApp) report(st *State, err error) {
 			if s.view.Tone == "problem" {
 				s.problem = s.view.Message
 			}
+		}
+		if c.Paused {
+			s.tip, s.problem = AppName+": syncing paused", ""
 		}
 	} else {
 		s.view = a.View(nil, nil)
