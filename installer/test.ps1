@@ -15,7 +15,7 @@ if ($LocalCompiler) {
     if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $setup)) { throw 'Test installer build failed' }
 } else {
     if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
-        throw 'For local testing run .\test-release.ps1 from the repository root.'
+        throw 'Testing the real installation paths requires a GitHub-hosted runner. For local testing, see Test Setup in RELEASING.md.'
     }
     $setup = Join-Path $dist 'MoggerCompanion-Setup.exe'
     $app = Join-Path $env:LOCALAPPDATA 'MoggerAudit'

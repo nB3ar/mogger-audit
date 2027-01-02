@@ -21,23 +21,16 @@ Pushing a version tag builds the app, signs the update manifest and packages a p
 
 6. **Share the [installer download](https://github.com/nB3ar/mogger-audit/releases/latest/download/MoggerCompanion-Setup.exe)** once the first installer release is live. Update any guild links pointing directly at `MoggerAudit.exe`, including the add-on's download shortcut if needed.
 
-## Test a release locally on Windows
+## Local checks before tagging
 
-Run the local release test from the repository root in 64-bit PowerShell.
+From the repository root, run the Go tests and check the GitHub Actions workflow. Go downloads the workflow checker on first use.
 
 ```powershell
-.\test-release.ps1
+go test ./...
+go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 .github/workflows/release.yml
 ```
 
-This needs Go, Git for Windows, MinGW `windres.exe` and NSIS 3 `makensis.exe`. Put the compilers on PATH. The script also recognizes the portable copies in `%TEMP%\mogger-windres\mingw64\bin` and `%TEMP%\mogger-nsis-tools\nsis-3.11`.
-
-The script uses the version in `core.go`. To rehearse another version, use `.\test-release.ps1 -Version 2.7.10`. Add `-SkipInstall` to stop after verifying the package.
-
-The test runs the Go suite, stamps a temporary copy of the Windows resources, builds the app, signs and verifies the update manifest with a disposable key, builds Setup and checks the ZIP contents. The installer checks run a separate test build with a unique folder, shortcut, mutex and registry keys. It never launches the app. The script removes the temporary build, leaving your working files and `dist` alone.
-
-This rehearsal uses the local Windows toolchain. GitHub still runs the tag trigger, Ubuntu build, artifact transfers, installation with the actual release installer and publication. No GitHub credentials or production signing key are needed locally.
-
-To check the GitHub Actions YAML separately, run `go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 .github/workflows/release.yml`. Go downloads the tool on first use.
+See [Test Setup](#test-setup) for instructions on building and testing the Windows installer.
 
 ## Each release
 
