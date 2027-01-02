@@ -100,39 +100,33 @@ func main() {
 		return
 	}
 
-	cfg, err := a.LoadConfig()
-	welcome := hasArg("--welcome")
-	if errors.Is(err, ErrNotSetUp) {
+	// The bare release executable is an update payload. Only Setup installs it.
+	// Keep local development builds runnable from their build directory.
+	if UpdatesConfigured() && !inInstallFolder() {
+		if messageBox(0, "Download MoggerCompanion-Setup.exe to install "+AppName+". This file is for the built-in updater.\n\nOpen the release page?", AppName, MB_YESNO|MB_ICONINFORMATION) == IDYES {
+			shellOpen("https://github.com/" + UpdateRepo + "/releases/latest")
+		}
+		return
+	}
+	_, err := a.LoadConfig()
+	welcome := errors.Is(err, ErrNotSetUp)
+	if welcome {
 		if DefaultAPIURL != "" {
-			// Nothing is installed, saved or sent before the person agrees.
-			if messageBox(0, PrivacyNotice+"\n\nSet it up now?", AppName, MB_YESNO|MB_ICONINFORMATION|MB_SETFOREGROUND) != IDYES {
+			if messageBox(0, PrivacyNotice+"\n\nSet up syncing now?", AppName, MB_YESNO|MB_ICONINFORMATION|MB_SETFOREGROUND) != IDYES {
 				return
 			}
-			firstRunAuto(a)
+			if _, _, err := a.EnsureConfig(); err != nil {
+				messageBox(0, "Settings could not be saved: "+err.Error(), AppName, MB_ICONERROR)
+				return
+			}
 		} else if !firstRun(a) {
 			return
 		}
-		welcome = true
-		// Hand over to the installed copy when this one is the download.
-		if dst := installedExe(); !samePath(currentExe(), dst) {
-			releaseSingleInstance()
-			if err := startDetached(dst, "--welcome"); err == nil {
-				return
-			}
-			claimSingleInstance()
+		if oldScriptInstalled() && messageBox(0, "The older Mogger Audit script also starts with Windows. Remove its startup shortcut to avoid duplicate uploads?", AppName, MB_YESNO|MB_ICONQUESTION) == IDYES {
+			stopOldScript()
 		}
 	} else if err != nil {
 		messageBox(0, "Settings can't be read: "+err.Error()+"\n\nOpen Settings from the tray menu to set them again.", AppName, MB_ICONWARNING)
-	} else if cfg != nil && !startedByUpdate() && !samePath(currentExe(), installedExe()) {
-		// A newer download run by hand: update the installed copy, then run that.
-		if _, err := install(); err == nil {
-			_ = setAutostartIfOn(installedExe())
-			releaseSingleInstance()
-			if err := startDetached(installedExe()); err == nil {
-				return
-			}
-			claimSingleInstance()
-		}
 	}
 
 	a.Log("Started (version %s).", Version)
@@ -152,34 +146,7 @@ func hasArg(want string) bool {
 
 func startedByUpdate() bool { return hasArg("--updated") }
 
-// firstRunAuto sets everything up with nothing asked: the built-in ClavAI address, the WoW
-// folders it finds, its own copy, and starting with Windows. The key comes by approval.
-func firstRunAuto(a *App) {
-	if _, _, err := a.EnsureConfig(); err != nil {
-		a.Log("Couldn't save its settings: %v", err)
-	}
-	exe, err := install()
-	if err != nil {
-		exe = currentExe()
-		a.Log("Couldn't copy the app to %s: %v", installedExe(), err)
-	}
-	if err := setAutostart(true, exe); err != nil {
-		a.Log("Couldn't set it to start with Windows: %v", err)
-	}
-	if oldScriptInstalled() {
-		stopOldScript() // this replaces it; running both would upload everything twice
-		a.Log("Turned off the script version's startup shortcut.")
-	}
-}
-
-func setAutostartIfOn(exe string) error {
-	if autostartOn() {
-		return setAutostart(true, exe)
-	}
-	return nil
-}
-
-// firstRun shows setup, installs, and turns on starting with Windows.
+// Local builds need a server address before they can sync.
 func firstRun(a *App) bool {
 	if messageBox(0, PrivacyNotice+"\n\nYou need the Mogbot address from your Mogbot admin.\n\nSet it up now?", AppName, MB_YESNO|MB_ICONINFORMATION|MB_SETFOREGROUND) != IDYES {
 		return false
@@ -187,7 +154,7 @@ func firstRun(a *App) bool {
 	return applySettings(a, 0, nil)
 }
 
-// applySettings runs the settings window and saves what it returns. On first run it also installs.
+// applySettings runs the settings window and saves what it returns.
 func applySettings(a *App, owner uintptr, old *Config) bool {
 	f := runSetupForm(old)
 	if !f.saved {
@@ -232,20 +199,7 @@ func applySettings(a *App, owner uintptr, old *Config) bool {
 		msg = "Mogbot didn't answer yet (" + err.Error() + "). Uploads will retry on their own."
 	}
 	if old == nil {
-		exe, err := install()
-		if err != nil {
-			exe = currentExe()
-			a.Log("Couldn't copy the app to %s: %v", installedExe(), err)
-		}
-		if err := setAutostart(true, exe); err != nil {
-			a.Log("Couldn't set it to start with Windows: %v", err)
-		}
-		if oldScriptInstalled() && messageBox(owner, "The older script version of the Mogger Audit Companion also starts with Windows on this PC. "+
-			"Running both sends everything twice. Mogbot ignores the copies, but it is noise.\n\nTurn the script version off?", AppName, MB_YESNO|MB_ICONQUESTION) == IDYES {
-			stopOldScript()
-			a.Log("Turned off the script version's startup shortcut.")
-		}
-		msg += "\n\n" + AppName + " now runs by the clock and starts with Windows. It syncs after you log out of WoW or type /reload."
+		msg += "\n\n" + AppName + " runs by the clock. It syncs after you log out of WoW or type /reload."
 	}
 	messageBox(owner, msg, AppName, MB_ICONINFORMATION)
 	return true
@@ -431,11 +385,14 @@ func (t *trayApp) showMenu() {
 	if c != nil && !officer {
 		item(cmdOfficer, "Request officer access...", 0)
 	}
-	auto := uint32(0)
-	if autostartOn() {
-		auto = MF_CHECKED
+	installed := inInstallFolder()
+	if installed {
+		auto := uint32(0)
+		if autostartOn() {
+			auto = MF_CHECKED
+		}
+		item(cmdAutostart, "Start with Windows", auto)
 	}
-	item(cmdAutostart, "Start with Windows", auto)
 	if UpdatesConfigured() {
 		item(cmdCheckUpdate, "Check for updates", 0)
 		c, _ := t.app.LoadConfig()
@@ -448,7 +405,9 @@ func (t *trayApp) showMenu() {
 		item(0, "Updates: off in this build", MF_GRAYED)
 	}
 	item(cmdPrivacy, "Privacy policy", 0)
-	item(cmdUninstall, "Uninstall...", 0)
+	if installed {
+		item(cmdUninstall, "Uninstall...", 0)
+	}
 	sep()
 	item(cmdQuit, "Quit", 0)
 
@@ -524,12 +483,7 @@ func (t *trayApp) command(cmd int) {
 			}
 		})
 	case cmdAutostart:
-		on := !autostartOn()
-		exe := installedExe()
-		if _, err := os.Stat(exe); err != nil {
-			exe = currentExe()
-		}
-		if err := setAutostart(on, exe); err != nil {
+		if err := setAutostart(!autostartOn()); err != nil {
 			messageBox(t.hwnd, "Windows did not accept the change: "+err.Error(), AppName, MB_ICONWARNING)
 		}
 	case cmdUninstall:
@@ -615,37 +569,26 @@ func (t *trayApp) showStatus() {
 }
 
 func (t *trayApp) uninstall() {
-	a := t.app
-	if messageBox(t.hwnd, "Stop "+AppName+" and remove it from Windows startup?\n\nEvents still waiting are kept unless you choose to delete them next.", AppName, MB_YESNO|MB_ICONQUESTION) != IDYES {
-		return
-	}
-	_ = setAutostart(false, "")
-	// Stop all background work first, and hold it stopped: a check running while files are
-	// being deleted would set the app up again and send a new join request.
-	t.exiting.Store(true)
-	a.mu.Lock()
-	st, _ := a.LoadState()
-	waiting := 0
-	if st != nil {
-		waiting = st.Waiting()
-	}
-	purge := messageBox(t.hwnd, fmt.Sprintf("Also delete its settings, the saved token, the log and the %d records still waiting?\n\nChoose No to keep them in %s.", waiting, a.DataDir),
-		AppName, MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2) == IDYES
-	if purge {
-		entries, _ := os.ReadDir(a.DataDir)
-		for _, e := range entries {
-			p := filepath.Join(a.DataDir, e.Name())
-			if !samePath(p, currentExe()) {
-				_ = os.RemoveAll(p)
+	if registeredInstall() {
+		if messageBox(t.hwnd, "Quit and open Windows Installed apps? Select Mogger Companion, then Uninstall. You can choose whether to keep the settings and queued records.", AppName, MB_YESNO|MB_ICONQUESTION) != IDYES {
+			return
+		}
+		shellOpen("ms-settings:appsfeatures")
+	} else {
+		// Older installs can receive this version through the signed updater
+		// without ever having run Setup. They have no registered uninstaller.
+		if messageBox(t.hwnd, "This copy predates the Windows installer. Remove it from startup, quit and open its folder?\n\nAfter it closes, delete MoggerAudit.exe. Keep the other files to retain your settings, access key and queued records.", AppName, MB_YESNO|MB_ICONQUESTION) != IDYES {
+			return
+		}
+		if autostartOn() {
+			if err := setAutostart(false); err != nil {
+				messageBox(t.hwnd, "Could not remove the startup entry: "+err.Error(), AppName, MB_ICONERROR)
+				return
 			}
 		}
-		// This exe can't delete itself while it runs: cmd removes the folder a moment later.
-		cmd := filepath.Join(os.Getenv("SystemRoot"), `System32\cmd.exe`)
-		_ = startDetached(cmd, "/c", "ping -n 3 127.0.0.1 >nul & rmdir /s /q \""+a.DataDir+"\"")
-	} else {
-		a.Log("Uninstalled; %d records still waiting were kept.", waiting)
+		shellOpen(t.app.DataDir)
 	}
-	messageBox(t.hwnd, AppName+" has stopped and won't start with Windows again.", AppName, MB_ICONINFORMATION)
+	t.exiting.Store(true)
 	pDestroyWindow.Call(t.hwnd)
 }
 

@@ -1,6 +1,6 @@
 # Mogger Companion privacy policy
 
-Last updated: December 31, 2026. Applies to the Mogger Companion app for Windows, version 2.7.8 and later.
+Last updated January 1, 2027. Applies to Mogger Companion for Windows, version 2.7.9 and later.
 
 Mogger Companion is a free app run by volunteers of Mogger, a World of Warcraft guild. This policy says what the app reads, what it sends, who sees it and how to stop it.
 
@@ -34,7 +34,7 @@ To find WoW, the app looks at Battle.net's list of installed games, WoW's entrie
 
 ## What stays on your PC
 
-The app keeps its settings, a log, records waiting to be sent and its access key in `%LOCALAPPDATA%\MoggerAudit`. Windows encrypts the key for your Windows account. **Uninstall...** in the tray menu offers to delete all of it.
+Setup installs the program in `%LOCALAPPDATA%\MoggerAudit` for your account and adds a Start menu shortcut and an entry in Windows Installed apps. The app keeps its settings, a log, records waiting to be sent and its access key in the same folder. Windows encrypts the key for your Windows account.
 
 ## How the data is used and who sees it
 
@@ -58,9 +58,10 @@ The app asks GitHub whether a new version exists and downloads it from there. Gi
 
 ## Your choices
 
-- **Say no at setup.** The app shows a summary of this policy first. If you choose No, it installs and sends nothing.
+- **Choose whether to sync.** After installation, the app shows a summary of this policy before it configures syncing. Choosing No closes the app without sending data. The program stays installed.
+- **Choose whether to start with Windows** in Setup or from the tray menu. This is off on a fresh install. If you enable startup and decline syncing, the app will ask again at next launch.
 - **Pause syncing** from the tray menu. The app then sends nothing to Mogbot. It keeps new guild records on your PC and sends them if you resume.
-- **Uninstall** from the tray menu.
+- **Uninstall** from Windows Installed apps. You can keep or delete your settings, access keys, logs and pending records. Older copies updated without Setup have removal instructions under **Uninstall...** in the tray menu.
 - **Ask for a copy, a correction or deletion** of data about you by contacting an officer in the [Mogger Discord](https://discord.com/invite/CQ5W3KWR). We may keep guild records that involve other members, such as bank history.
 
 ## Security
