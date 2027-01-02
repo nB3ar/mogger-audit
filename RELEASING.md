@@ -1,6 +1,6 @@
-# Releasing Mogger Audit
+# Releasing Mogger Companion
 
-Pushing a version tag to GitHub builds, tests, signs and publishes a release. Every installed copy checks for it every 6 hours, verifies the signature, and installs it.
+Pushing a version tag builds the app, signs the update manifest and packages a per-user Windows installer with NSIS. A Windows runner tests the packaged installer before the publish job runs. The EXE and installer do not have Windows Authenticode signatures.
 
 ## One-time setup (about 10 minutes)
 
@@ -19,18 +19,29 @@ Pushing a version tag to GitHub builds, tests, signs and publishes a release. Ev
 
 5. **Limit who can publish.** Anyone who can push a `v` tag gets a signed release onto every officer's PC. In **Settings > Rules > Rulesets**, add a tag ruleset for `v*` that only you (or your admins) can bypass. Keep repository admin rights to people you trust with the key: an admin can read the workflow's secret.
 
-6. **Publish 2.1.0** (below). Officers on 2.0.0 install it by hand once: right-click the tray icon, **Quit**, then run the new `MoggerAudit.exe` from the release's zip. From then on, updates are automatic.
+6. **Share the [installer download](https://github.com/nB3ar/mogger-audit/releases/latest/download/MoggerCompanion-Setup.exe)** once the first installer release is live. Update any guild links pointing directly at `MoggerAudit.exe`, including the add-on's download shortcut if needed.
+
+## Local checks before tagging
+
+From the repository root, run the Go tests and check the GitHub Actions workflow. Go downloads the workflow checker on first use.
+
+```powershell
+go test ./...
+go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 .github/workflows/release.yml
+```
+
+See [Test Setup](#test-setup) for instructions on building and testing the Windows installer.
 
 ## Each release
 
 1. Commit and push your changes.
 2. Tag the version with a one-line note. Officers see the note in the "Updated" notification.
    ```
-   git tag -a v2.1.1 -m "Uploads raid attendance"
-   git push origin v2.1.1
+   git tag -a v2.7.9 -m "Adds a Windows installer with optional startup"
+   git push origin v2.7.9
    ```
    You can also use the GitHub website: **Releases > Draft a new release**, type a new tag such as `v2.1.1`, and **Publish**. The workflow attaches the files a minute later. The officers' notification then has no note.
-3. Watch the **Actions** tab. When it finishes, the release has `MoggerAudit.exe`, `latest.json` and `MoggerAudit-2.1.1.zip`.
+3. Watch the **Actions** tab. The release should contain `MoggerCompanion-Setup.exe` and a ZIP with Setup and the documentation. Keep `MoggerAudit.exe` and `latest.json` available for the existing signed updater. Only Setup registers the Start menu shortcut and Windows uninstaller.
 4. Copies update within 6 hours. To see it at once on your own PC: right-click the icon, **Check for updates**.
 
 ## Good to know
@@ -40,6 +51,12 @@ Pushing a version tag to GitHub builds, tests, signs and publishes a release. Ev
 - **There is no going back to an older number.** Installed copies never install a lower version, so a bad release can't be undone by re-publishing an old one. Fix it forward: revert the change and tag a higher version.
 - **If a new version fails to start,** the app puts the previous one back within 30 seconds and won't install that version automatically again.
 - **Local builds never update themselves.** Only the workflow builds in the repository name and public key. A build from your own PC says "Updates: off in this build".
+
+## Test Setup
+
+With the Windows app built at `dist/MoggerAudit.exe`, run `makensis -WX -DVERSION=2.7.9 installer/setup.nsi` from the repository root with NSIS 3. On Windows, use `makensis.exe /WX /DVERSION=2.7.9 installer\setup.nsi`. Match the version to the app. Use a disposable Windows account for installation tests so you don't replace your everyday copy.
+
+The release workflow runs `installer/test.ps1` on a clean Windows runner to verify the installed EXE against the signed manifest, shortcut, registration, startup choice and preservation of queued records. For interactive testing also check that cancel leaves no new installation, that Setup refuses to replace a running app, that declining first sync leaves the app closed, and that uninstall only removes saved records when requested.
 
 ## What the app checks before installing
 

@@ -164,6 +164,9 @@ func (t *trayApp) afterUpdate() bool {
 }
 
 func (t *trayApp) announceUpdate() {
+	if err := refreshInstalledVersion(); err != nil {
+		t.app.Log("Couldn't refresh the version in Windows Installed apps: %v", err)
+	}
 	info := t.app.LoadUpdateInfo()
 	text := AppName + " updated itself"
 	if info.From != "" {

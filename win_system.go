@@ -5,7 +5,6 @@ package main
 import (
 	"encoding/base64"
 	"errors"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -88,6 +87,7 @@ func samePath(a, b string) bool {
 }
 
 const runKey = `Software\Microsoft\Windows\CurrentVersion\Run`
+const uninstallKey = `Software\Microsoft\Windows\CurrentVersion\Uninstall\MoggerAudit`
 
 func regOpen(root uintptr, path string, access uint32) (uintptr, error) {
 	var h uintptr
@@ -117,54 +117,63 @@ func regString(root uintptr, path, name string, access uint32) string {
 
 func autostartOn() bool { return regString(HKEY_CURRENT_USER, runKey, AppID, 0) != "" }
 
-func setAutostart(on bool, exe string) error {
-	h, err := regOpen(HKEY_CURRENT_USER, runKey, KEY_SET_VALUE)
+func setAutostart(on bool) error {
+	if !on {
+		h, err := regOpen(HKEY_CURRENT_USER, runKey, KEY_SET_VALUE)
+		if err == syscall.ERROR_FILE_NOT_FOUND {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		defer pRegCloseKey.Call(h)
+		r, _, _ := pRegDeleteValueW.Call(h, u16p(AppID))
+		if r != 0 && syscall.Errno(r) != syscall.ERROR_FILE_NOT_FOUND {
+			return syscall.Errno(r)
+		}
+		return nil
+	}
+	var h uintptr
+	r, _, _ := pRegCreateKeyExW.Call(HKEY_CURRENT_USER, u16p(runKey), 0, 0, 0, KEY_SET_VALUE, 0, uintptr(unsafe.Pointer(&h)), 0)
+	if r != 0 {
+		return syscall.Errno(r)
+	}
+	defer pRegCloseKey.Call(h)
+	return setRegString(h, AppID, `"`+installedExe()+`"`)
+}
+
+func setRegString(h uintptr, name, value string) error {
+	val, err := syscall.UTF16FromString(value)
 	if err != nil {
 		return err
 	}
-	defer pRegCloseKey.Call(h)
-	if !on {
-		pRegDeleteValueW.Call(h, u16p(AppID))
-		return nil
-	}
-	val, _ := syscall.UTF16FromString(`"` + exe + `"`)
-	r, _, _ := pRegSetValueExW.Call(h, u16p(AppID), 0, REG_SZ, uintptr(unsafe.Pointer(&val[0])), uintptr(len(val)*2))
+	r, _, _ := pRegSetValueExW.Call(h, u16p(name), 0, REG_SZ, uintptr(unsafe.Pointer(&val[0])), uintptr(len(val)*2))
 	if r != 0 {
 		return syscall.Errno(r)
 	}
 	return nil
 }
 
-// install copies this exe to its own folder, so the copy Windows starts at sign-in
-// does not depend on where the download was.
-func install() (string, error) {
-	dst, src := installedExe(), currentExe()
-	if src == "" || samePath(src, dst) {
-		return dst, nil
+func inInstallFolder() bool {
+	return samePath(currentExe(), installedExe())
+}
+
+func registeredInstall() bool {
+	return samePath(regString(HKEY_CURRENT_USER, uninstallKey, "InstallLocation", 0), dataDir())
+}
+
+// Only refresh an existing Setup registration. An automatic update must
+// never register an uninstaller for a legacy installation.
+func refreshInstalledVersion() error {
+	if !registeredInstall() {
+		return nil
 	}
-	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
-		return "", err
-	}
-	in, err := os.Open(src)
+	h, err := regOpen(HKEY_CURRENT_USER, uninstallKey, KEY_SET_VALUE)
 	if err != nil {
-		return "", err
+		return err
 	}
-	defer in.Close()
-	tmp := dst + ".new"
-	out, err := os.Create(tmp)
-	if err != nil {
-		return "", err
-	}
-	if _, err = io.Copy(out, in); err == nil {
-		err = out.Close()
-	} else {
-		out.Close()
-	}
-	if err != nil {
-		os.Remove(tmp)
-		return "", err
-	}
-	return dst, os.Rename(tmp, dst)
+	defer pRegCloseKey.Call(h)
+	return setRegString(h, "DisplayVersion", Version)
 }
 
 func startDetached(exe string, args ...string) error {

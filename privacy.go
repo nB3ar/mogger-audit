@@ -5,9 +5,9 @@ package main
 
 const PrivacyURL = "https://github.com/nB3ar/mogger-audit/blob/main/PRIVACY.md"
 
-// PrivacyNotice is shown before the app sets itself up. Nothing is sent before that.
+// PrivacyNotice is shown before the first sync configuration is created.
 const PrivacyNotice = "Welcome to " + AppName + ".\n\n" +
-	"It syncs Mogger's guild calendar between WoW and Discord. It copies itself to your user folder and starts with Windows.\n\n" +
+	"It finds WoW and reads Mogger add-on data to sync the guild calendar between WoW and Discord.\n\n" +
 	"To do that, it sends these to Mogbot, the guild's server:\n" +
 	"•  the names of the WoW characters on this PC, and this PC's name\n" +
 	"•  events, RSVPs and other actions you make in the Mogger Companion add-on\n" +

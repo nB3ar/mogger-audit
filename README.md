@@ -1,4 +1,4 @@
-# Mogger Companion 2.7.8
+# Mogger Companion 2.7.9
 
 (Formerly Mogger Audit. The program file is still `MoggerAudit.exe` and the repository `mogger-audit`, so existing installs and automatic updates carry on.)
 
@@ -7,7 +7,7 @@ Connects the Mogger add-ons to Mogbot and Discord:
 - **For every member:** syncs the Mogger Companion guild calendar. New events, RSVPs and dungeon signups made in game go to Discord, and the Discord calendar comes back into the game. This replaces the separate Mogger Companion Bridge (Node.js).
 - **For officers:** also uploads guild audit events, member counts and daily chat totals from Mogger Management System (MMS 4.2.1 or later), plus the Mogger Bank OS ledger and inventory snapshots.
 
-It is one program, `MoggerAudit.exe`, with the Mogger crest by the clock. Everyone runs it once and does nothing else.
+Run `MoggerCompanion-Setup.exe` to install the app. Once running, it shows the Mogger crest by the clock.
 
 ## Two kinds of access
 
@@ -48,24 +48,24 @@ When a character leaves the guild, access ends at once. If the add-on saw every 
 
 It knows a PC's characters by the names the game uses, which Mogger Companion saves at each login. On WoW Forever one character goes by several names ("Triss-Realm" in game actions, "Triss-Merigould" on the roster), and all of them count. Until a character has logged in with Mogger Companion 1.1.2, it falls back to WoW's folder names. If a member's PC says **Waiting** with "None of this PC's characters is on the guild roster yet", they log in on a guild character and type `/reload`.
 
-## Install (members)
+## Install on Windows
 
-1. Install the Mogger Companion add-on (1.1.4 or later).
-2. Download `MoggerAudit.exe` and double-click it. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**.
-3. Read what it sends and choose **Yes** to set it up. It finds WoW, gets this PC's calendar access, and starts with Windows. After you create an event or RSVP in game, use **Save & Sync (Reload)** in the add-on.
+1. Install the Mogger Companion WoW add-on (1.1.4 or later).
+2. Download **[MoggerCompanion-Setup.exe](https://github.com/nB3ar/mogger-audit/releases/latest/download/MoggerCompanion-Setup.exe)** from the [latest release](https://github.com/nB3ar/mogger-audit/releases/latest). The ZIP includes the same installer. If Windows or your antivirus blocks the file, stop and check with a guild administrator.
+3. Run Setup. It installs for your Windows account in `%LOCALAPPDATA%\MoggerAudit` and adds a Start menu shortcut. **Start with Windows** is optional and off on a new install.
+4. Launch Mogger Companion from Setup or the Start menu. Read the data notice and choose **Yes** to enable syncing. Choosing **No** closes the app without configuring sync or sending data. You can open it later to decide.
 
-## Install (officers)
+**Members** get calendar access once a character is on the roster. After creating an event or sending an RSVP in game, use **Save & Sync (Reload)** in the add-on.
 
-Install Mogger Companion 1.1.4 or later too: officers' PCs send the guild roster it saves, which gives members their access.
+**Officers** see **Waiting for approval** while a Discord administrator approves the PC. The app finds WoW folders with Mogger Management System or Mogger Bank OS, including `_retail_`, `_classic_` and `_forever_`, and checks again every 10 minutes. Records queue locally until approval.
 
-1. Download `MoggerAudit.exe` and double-click it. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**. The exe isn't code-signed, so Windows asks once.
-2. Read what it sends and choose **Yes** to set it up. A Mogger Audit window opens and says **Waiting for approval**. You can close it.
+**Upgrading from an older installation** — Automatic updates keep working. To add the Start menu shortcut and Windows uninstaller, quit the tray app and run Setup once. Your settings, access key, pending records and startup preference carry over. If you still use the old script, the app asks before removing its startup shortcut.
 
-On its own, it:
-- copies itself to `%LOCALAPPDATA%\MoggerAudit` and starts with Windows
-- finds your WoW folders with Mogger Management System or Mogger Bank OS, including `_retail_`, `_classic_` and `_forever_`, and looks again every 10 minutes in case you install an addon later
-- asks Mogbot to join. An administrator approves your PC in Discord, and it starts uploading. Nothing is lost while it waits: records collect on your PC and go up once approved.
-- turns off the old script version's startup shortcut, if there is one. A copy that is running stops at the next sign-in
+## Uninstall
+
+Quit the app from its tray icon. Open **Settings > Apps > Installed apps > Mogger Companion > Uninstall**. The uninstaller keeps settings, access keys, logs and pending records unless you explicitly choose to delete them. It leaves WoW and your add-ons alone.
+
+If you installed before Setup was available and have only used automatic updates, choose **Uninstall...** from the tray. It can turn off startup, quit and open the folder so you can delete `MoggerAudit.exe` yourself.
 
 ## The tray icon
 
@@ -134,7 +134,7 @@ See [PRIVACY.md](PRIVACY.md) for what the app sends, who sees it and how to stop
 - It holds no Discord token, no Mogbot admin login and no Discord permissions. An officer key can only add audit records and sync the calendar; a member key can only sync the calendar.
 - It connects only to your Mogbot address, and to GitHub to check for and download updates.
 - It tells Mogbot which characters share this PC, on officers' and members' PCs. Characters the add-on has recorded as outside Mogger are left out. For an officer's PC, Mogbot drops the list 60 days after the PC last sent it, or as soon as its key is revoked.
-- It reads the MMS, Bank OS and Mogger Companion SavedVariables files. It writes only `AuditAck.lua` for MMS, `ClavAIFeed.lua` for Mogger Companion, its own folder, and one value under the current user's Windows startup key.
+- The app reads the MMS, Bank OS and Mogger Companion SavedVariables files and writes `AuditAck.lua`, `ClavAIFeed.lua` and `CompanionApp.lua` in the add-ons. Setup manages the shortcut and Windows uninstall entry. The app updates the displayed version after an update and changes startup when you ask.
 
 ## Changes from the 1.4.2 script
 
@@ -145,13 +145,13 @@ See [PRIVACY.md](PRIVACY.md) for what the app sends, who sees it and how to stop
 
 ## Building from source
 
-Releases are built, signed and published by the GitHub workflow when you push a version tag. See `RELEASING.md`.
+The GitHub workflow builds the installer and signs the update manifest on each version tag. See [RELEASING.md](RELEASING.md).
 
-For a local test build: Go 1.22 or later, no other libraries. A local build never updates itself.
+For a local test build use Go 1.24.7 or later. A local build runs in place and never updates itself.
 
 ```
 go test ./...
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H=windowsgui" -o MoggerAudit.exe .
 ```
 
-The icon, manifest and version info are compiled into `rsrc_windows_amd64.syso`. `bash res/set-version.sh 2.1.0` updates and rebuilds it (needs `windres`).
+Go embeds the Windows icon, manifest and version from `rsrc_windows_amd64.syso`. When changing `Version` in `core.go`, run `bash res/set-version.sh 2.7.9` with the new version before building. This requires MinGW `windres` and `cpp`. Commit the regenerated object alongside `res/app.rc` and `res/app.manifest`. Use the same version when packaging Setup.
